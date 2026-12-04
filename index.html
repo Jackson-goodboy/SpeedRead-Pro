@@ -1354,14 +1354,36 @@
     </div>
   </div>
 
-  <!-- Google Drive Cloud Sync Modal -->
+  <!-- Cloud Sync Modal (GitHub Gist Permanent Sync + Google Drive) -->
   <div class="modal-backdrop" id="syncModal">
     <div class="modal">
       <div class="modal-header">
-        <h3>☁️ Google Drive 云同步</h3>
+        <h3>☁️ 跨设备云同步</h3>
         <button id="btnCloseSync">关闭</button>
       </div>
-      <div style="display:flex; flex-direction:column; gap:10px;">
+      <div class="segmented" id="syncProviderTabs" style="grid-template-columns: 1fr 1fr;">
+        <button data-provider="github" class="active">GitHub 免登同步 (推荐)</button>
+        <button data-provider="gdrive">Google Drive</button>
+      </div>
+
+      <!-- GitHub Gist Sync Pane -->
+      <div id="paneGithubSync" style="display:flex; flex-direction:column; gap:10px;">
+        <label style="font-size:12.5px; color:var(--text-muted);">
+          GitHub Personal Access Token（只需勾选 <b>gist</b> 权限，填一次永久免登）：
+        </label>
+        <input type="password" id="ghTokenInput" placeholder="例如：ghp_xxxxxxxxxxxxxxxxxxxx" style="width:100%; padding:9px 12px; border-radius:9px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:13.5px;" />
+        <div id="ghSyncStatusBox" style="padding:10px 12px; border-radius:10px; background:var(--surface-2); font-size:13px; color:var(--text-muted);">
+          状态：未配置 GitHub Token
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="btnGhConnect" class="primary">保存并立即同步</button>
+          <button id="btnGhPush">⬆ 上传到云端</button>
+          <button id="btnGhPull">⬇ 从云端拉取</button>
+        </div>
+      </div>
+
+      <!-- Google Drive Sync Pane -->
+      <div id="paneGdriveSync" style="display:none; flex-direction:column; gap:10px;">
         <label style="font-size:12.5px; color:var(--text-muted);">
           Google OAuth Client ID（只需填写一次，自动保存在本设备）：
         </label>
@@ -1374,19 +1396,20 @@
           <button id="btnGdrivePush">⬆ 上传到云端</button>
           <button id="btnGdrivePull">⬇ 从云端拉取</button>
         </div>
-        <div class="toggle-row" style="margin-top:4px;">
-          <div>
-            <div>阅读暂停时自动上传进度</div>
-            <div class="toggle-desc">登录状态下，暂停阅读或切换书籍自动同步到 Google Drive</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="chkAutoCloudSync" checked />
-            <span class="slider"></span>
-          </label>
+      </div>
+
+      <div class="toggle-row" style="margin-top:4px;">
+        <div>
+          <div>阅读暂停 / 翻页时自动上传进度</div>
+          <div class="toggle-desc">自动将最新阅读位置、书签与删书记录同步到云端</div>
         </div>
+        <label class="switch">
+          <input type="checkbox" id="chkAutoCloudSync" checked />
+          <span class="slider"></span>
+        </label>
       </div>
       <div class="modal-footer">
-        <span style="font-size:11.5px; color:var(--text-muted);">数据仅保存在你自己的 Google Drive 专属应用目录（drive.appdata），需在 HTTPS 网址或 localhost 下登录。</span>
+        <span style="font-size:11.5px; color:var(--text-muted);">GitHub 方案使用你的私密 Secret Gist 存储（免费且不报 401）；阅读进度与书籍正文分离存储，手机不爆内存。</span>
       </div>
     </div>
   </div>
@@ -1575,6 +1598,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       bookmarkCount: document.getElementById('bookmarkCount'),
       bookmarkNoteInput: document.getElementById('bookmarkNoteInput'),
       syncModal: document.getElementById('syncModal'),
+      ghTokenInput: document.getElementById('ghTokenInput'),
+      ghSyncStatusBox: document.getElementById('ghSyncStatusBox'),
       gdriveClientIdInput: document.getElementById('gdriveClientIdInput'),
       syncStatusBox: document.getElementById('syncStatusBox'),
       chkAutoCloudSync: document.getElementById('chkAutoCloudSync')
@@ -1771,16 +1796,31 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
     let cloudPushTimer = null;
     function scheduleCloudPush() {
-      if (!gdriveState.accessToken || !els.chkAutoCloudSync.checked) return;
+      if (!els.chkAutoCloudSync.checked) return;
+      if (!ghState.token && !gdriveState.accessToken) return;
       clearTimeout(cloudPushTimer);
-      cloudPushTimer = setTimeout(() => gdrivePush(true), 2000);
+      cloudPushTimer = setTimeout(() => {
+        if (ghState.token) ghPush(true);
+        else if (gdriveState.accessToken) gdrivePush(true);
+      }, 2000);
     }
 
     async function loadBook(book) {
       pause();
       let text = await dbGetBookText(book.id);
 
-      // Lazy download single book text from Google Drive if missing locally
+      // Lazy download single book text from GitHub Gist or Google Drive if missing locally
+      if (!text && ghState.token && book.ghTextGistId) {
+        setGhSyncStatus(`正在按需下载《${book.title}》正文...`);
+        text = await ghDownloadBookText(book);
+        if (text) {
+          await textStore.setItem(book.id, text);
+          book.hasLocalText = true;
+          book.textLength = text.length;
+          await dbSaveBookMeta(book);
+          setGhSyncStatus(`已加载《${book.title}》`);
+        }
+      }
       if (!text && gdriveState.accessToken) {
         setSyncStatus(`正在按需下载《${book.title}》正文...`);
         text = await gdriveDownloadBookText(book.id);
@@ -2580,8 +2620,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       updateStats();
       if (wasPlaying) {
         saveCurrentBookProgress().then(() => {
-          if (gdriveState.accessToken && els.chkAutoCloudSync.checked) {
-            gdrivePush(true);
+          if (els.chkAutoCloudSync.checked) {
+            if (ghState.token) ghPush(true);
+            else if (gdriveState.accessToken) gdrivePush(true);
           }
         });
       }
@@ -2812,6 +2853,236 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         btn.textContent = prevText;
       }
     });
+
+    // --- GitHub Secret Gist Permanent Cloud Sync (Split Metadata & Per-Book Text) ---
+    const GH_META_DESC = 'SpeedReadPro_Meta_v1';
+    const GH_META_FILE = 'speedread-pro-meta.json';
+    const ghState = {
+      token: '',
+      metaGistId: null,
+      isSyncing: false
+    };
+
+    function setGhSyncStatus(msg, isError = false) {
+      if (!els.ghSyncStatusBox) return;
+      els.ghSyncStatusBox.textContent = `状态：${msg}`;
+      els.ghSyncStatusBox.style.color = isError ? 'var(--pointer-color)' : 'var(--text)';
+    }
+
+    function ghHeaders() {
+      return {
+        Authorization: `Bearer ${ghState.token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      };
+    }
+
+    async function ghFindMetaGist() {
+      const res = await fetch('https://api.github.com/gists?per_page=100', { headers: ghHeaders() });
+      if (res.status === 401) throw new Error('GitHub Token 无效或已失效，请检查 Token');
+      if (!res.ok) throw new Error(`查询 GitHub Gist 失败 (${res.status})`);
+      const list = await res.json();
+      const found = list.find(g => g.description === GH_META_DESC && g.files && g.files[GH_META_FILE]);
+      return found ? found.id : null;
+    }
+
+    async function ghUploadBookTextIfNeeded(bookMeta) {
+      if (bookMeta.ghTextGistId) return;
+      const text = await dbGetBookText(bookMeta.id);
+      if (!text) return;
+      const res = await fetch('https://api.github.com/gists', {
+        method: 'POST',
+        headers: ghHeaders(),
+        body: JSON.stringify({
+          description: `SpeedReadPro_Book_${bookMeta.id}`,
+          public: false,
+          files: { 'book.txt': { content: text } }
+        })
+      });
+      if (!res.ok) throw new Error(`上传《${bookMeta.title}》正文失败 (${res.status})`);
+      const saved = await res.json();
+      bookMeta.ghTextGistId = saved.id;
+      await dbSaveBookMeta(bookMeta);
+    }
+
+    async function ghDownloadBookText(bookMeta) {
+      if (!bookMeta.ghTextGistId || !ghState.token) return null;
+      try {
+        const res = await fetch(`https://api.github.com/gists/${bookMeta.ghTextGistId}`, { headers: ghHeaders() });
+        if (!res.ok) return null;
+        const data = await res.json();
+        const file = data.files && (data.files['book.txt'] || Object.values(data.files)[0]);
+        if (!file) return null;
+        if (file.truncated && file.raw_url) {
+          const rawRes = await fetch(file.raw_url);
+          if (!rawRes.ok) return null;
+          return await rawRes.text();
+        }
+        return file.content || null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function ghPush(silent = false) {
+      if (!ghState.token) {
+        if (!silent) setGhSyncStatus('请先输入 GitHub Token', true);
+        return;
+      }
+      if (ghState.isSyncing) return;
+      ghState.isSyncing = true;
+      if (!silent) setGhSyncStatus('正在同步进度与元数据到 GitHub...');
+      try {
+        await saveCurrentBookProgress();
+        for (const book of state.books) {
+          if (!book.ghTextGistId && book.hasLocalText !== false) {
+            if (!silent) setGhSyncStatus(`正在上传《${book.title}》正文...`);
+            await ghUploadBookTextIfNeeded(book);
+          }
+        }
+
+        const lightBooks = state.books.map(b => {
+          const { text, ...meta } = b;
+          return meta;
+        });
+        const payload = JSON.stringify({
+          version: 2,
+          updatedAt: Date.now(),
+          lastBookId: state.currentBookId,
+          deletedBookIds: state.deletedBookIds,
+          books: lightBooks
+        });
+
+        if (!ghState.metaGistId) {
+          ghState.metaGistId = await ghFindMetaGist();
+        }
+        const url = ghState.metaGistId
+          ? `https://api.github.com/gists/${ghState.metaGistId}`
+          : 'https://api.github.com/gists';
+        const res = await fetch(url, {
+          method: ghState.metaGistId ? 'PATCH' : 'POST',
+          headers: ghHeaders(),
+          body: JSON.stringify({
+            description: GH_META_DESC,
+            public: false,
+            files: { [GH_META_FILE]: { content: payload } }
+          })
+        });
+        if (!res.ok) throw new Error(`上传进度失败 (${res.status})`);
+        const saved = await res.json();
+        ghState.metaGistId = saved.id;
+        const nowStr = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        setGhSyncStatus(`已同步到 GitHub（${nowStr}，共 ${state.books.length} 本书）`);
+      } catch (err) {
+        if (!silent) setGhSyncStatus(err.message, true);
+      } finally {
+        ghState.isSyncing = false;
+      }
+    }
+
+    async function ghPull(forceCloud = false) {
+      if (!ghState.token) {
+        setGhSyncStatus('请先输入 GitHub Token', true);
+        return;
+      }
+      if (ghState.isSyncing) return;
+      ghState.isSyncing = true;
+      setGhSyncStatus('正在从 GitHub 拉取最新书架与进度...');
+      try {
+        const metaId = await ghFindMetaGist();
+        if (!metaId) {
+          setGhSyncStatus('云端还没有备份，请先在有书的设备上点击「上传到云端」。');
+          return;
+        }
+        ghState.metaGistId = metaId;
+        const res = await fetch(`https://api.github.com/gists/${metaId}`, { headers: ghHeaders() });
+        if (!res.ok) throw new Error(`拉取失败 (${res.status})`);
+        const gist = await res.json();
+        const file = gist.files && gist.files[GH_META_FILE];
+        if (!file) throw new Error('云端索引文件缺失');
+        const contentStr = file.truncated && file.raw_url ? await (await fetch(file.raw_url)).text() : file.content;
+        const cloudData = JSON.parse(contentStr);
+
+        const cloudDeleted = cloudData.deletedBookIds || {};
+        for (const [delId, delAt] of Object.entries(cloudDeleted)) {
+          if (!state.deletedBookIds[delId] || delAt > state.deletedBookIds[delId]) {
+            state.deletedBookIds[delId] = delAt;
+          }
+        }
+        await kvStore.setItem('deleted_book_ids', state.deletedBookIds);
+
+        const cloudBooks = Array.isArray(cloudData.books) ? cloudData.books : [];
+        const mergedMap = new Map();
+        state.books.forEach(b => mergedMap.set(b.id, b));
+
+        for (const cb of cloudBooks) {
+          const { text, ...cbMeta } = cb;
+          const local = mergedMap.get(cbMeta.id);
+          const existingLocalText = await dbGetBookText(cbMeta.id);
+          cbMeta.hasLocalText = Boolean(existingLocalText);
+          cbMeta.textLength = cbMeta.textLength || (local && local.textLength) || 0;
+
+          if (forceCloud || !local || (cbMeta.updatedAt || 0) >= (local.updatedAt || 0)) {
+            mergedMap.set(cbMeta.id, cbMeta);
+            await dbSaveBookMeta(cbMeta);
+          }
+        }
+
+        for (const [id, book] of mergedMap.entries()) {
+          const delAt = state.deletedBookIds[id];
+          if (delAt && delAt > (book.updatedAt || 0)) {
+            mergedMap.delete(id);
+            await dbDeleteBook(id);
+            if (state.currentBookId === id) state.currentBookId = null;
+          }
+        }
+
+        state.books = Array.from(mergedMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        renderBookshelf();
+
+        const targetId = cloudData.lastBookId || (state.books[0] && state.books[0].id);
+        const targetBook = state.books.find(b => b.id === targetId);
+        if (targetBook) {
+          await loadBook(targetBook);
+        }
+        const nowStr = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const syncedInfo = targetBook ? `《${targetBook.title}》进度 ${targetBook.progressPct || 0}%` : `共 ${state.books.length} 本书`;
+        setGhSyncStatus(`已同步${syncedInfo}（${nowStr}）`);
+      } catch (err) {
+        setGhSyncStatus(err.message, true);
+      } finally {
+        ghState.isSyncing = false;
+      }
+    }
+
+    // Sync Provider Tab Switcher
+    bindSegmented('syncProviderTabs', 'provider', provider => {
+      document.getElementById('paneGithubSync').style.display = provider === 'github' ? 'flex' : 'none';
+      document.getElementById('paneGdriveSync').style.display = provider === 'gdrive' ? 'flex' : 'none';
+    });
+
+    document.getElementById('btnGhConnect').addEventListener('click', async () => {
+      const token = els.ghTokenInput.value.trim();
+      if (!token) {
+        setGhSyncStatus('请先粘贴你的 GitHub Token', true);
+        return;
+      }
+      ghState.token = token;
+      await kvStore.setItem('gh_token', token);
+      setGhSyncStatus('已保存 Token，正在检查云端进度...');
+      const metaId = await ghFindMetaGist().catch(err => {
+        setGhSyncStatus(err.message, true);
+        return 'ERR';
+      });
+      if (metaId === 'ERR') return;
+      if (metaId) {
+        await ghPull(false);
+      } else {
+        await ghPush(false);
+      }
+    });
+    document.getElementById('btnGhPush').addEventListener('click', () => ghPush(false));
+    document.getElementById('btnGhPull').addEventListener('click', () => ghPull(true));
 
     // --- Google Drive Cloud Sync (Split Metadata & Per-Book Text to prevent iOS OOM) ---
     // 可选：把你的 Client ID 填在下面引号里，以后在任何新设备打开网页都不用再粘贴
@@ -3575,6 +3846,12 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           els.chkWarmup.checked = state.warmupSpeed;
         }
 
+        const savedGhToken = await kvStore.getItem('gh_token');
+        if (savedGhToken) {
+          ghState.token = savedGhToken;
+          els.ghTokenInput.value = savedGhToken;
+        }
+
         const savedClientId = (await kvStore.getItem('gdrive_client_id')) || DEFAULT_GDRIVE_CLIENT_ID;
         if (savedClientId) {
           gdriveState.clientId = savedClientId;
@@ -3596,20 +3873,26 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           renderReader();
         }
 
-        // Restore cached token or silently refresh if authorized before
-        const cachedToken = await kvStore.getItem('gdrive_token');
-        const cachedExp = await kvStore.getItem('gdrive_token_exp');
-        const authedBefore = await kvStore.getItem('gdrive_authed_before');
-        if (cachedToken && cachedExp && Date.now() < cachedExp) {
-          gdriveState.accessToken = cachedToken;
-          setSyncStatus('已自动恢复 Google Drive 连接');
-          gdrivePull(false);
-        } else if (gdriveState.clientId && authedBefore && location.protocol !== 'file:') {
-          setTimeout(() => {
-            if (typeof google !== 'undefined' && google.accounts && google.accounts.oauth2) {
-              requestGdriveAuth({ silent: true });
-            }
-          }, 1200);
+        // Auto-pull from GitHub Gist if configured (permanent, no 401 expiry!)
+        if (ghState.token) {
+          setGhSyncStatus('已自动连接 GitHub，正在后台同步最新进度...');
+          ghPull(false);
+        } else {
+          // Restore cached Google Drive token or silently refresh if authorized before
+          const cachedToken = await kvStore.getItem('gdrive_token');
+          const cachedExp = await kvStore.getItem('gdrive_token_exp');
+          const authedBefore = await kvStore.getItem('gdrive_authed_before');
+          if (cachedToken && cachedExp && Date.now() < cachedExp) {
+            gdriveState.accessToken = cachedToken;
+            setSyncStatus('已自动恢复 Google Drive 连接');
+            gdrivePull(false);
+          } else if (gdriveState.clientId && authedBefore && location.protocol !== 'file:') {
+            setTimeout(() => {
+              if (typeof google !== 'undefined' && google.accounts && google.accounts.oauth2) {
+                requestGdriveAuth({ silent: true });
+              }
+            }, 1200);
+          }
         }
         return;
       } catch (e) {}
