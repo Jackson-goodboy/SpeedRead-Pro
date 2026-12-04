@@ -37,6 +37,8 @@
       --accent: #2563eb;
       --accent-soft: rgba(37, 99, 235, 0.14);
       --accent-strong: rgba(37, 99, 235, 0.24);
+      --hl-bg: rgba(37, 99, 235, 0.22);
+      --hl-edge: rgba(37, 99, 235, 0.6);
       --pointer-color: #ef4444;
       --read-opacity: 0.12;
       --unread-opacity: 0.88;
@@ -56,6 +58,8 @@
       --accent: #60a5fa;
       --accent-soft: rgba(96, 165, 250, 0.18);
       --accent-strong: rgba(96, 165, 250, 0.3);
+      --hl-bg: rgba(96, 165, 250, 0.32);
+      --hl-edge: rgba(147, 197, 253, 0.8);
       --pointer-color: #f87171;
       --shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
     }
@@ -70,6 +74,8 @@
       --accent: #2563eb;
       --accent-soft: rgba(37, 99, 235, 0.12);
       --accent-strong: rgba(37, 99, 235, 0.22);
+      --hl-bg: rgba(37, 99, 235, 0.2);
+      --hl-edge: rgba(37, 99, 235, 0.55);
       --pointer-color: #e11d48;
       --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
     }
@@ -222,7 +228,7 @@
     /* Main Layout */
     .workspace {
       display: grid;
-      grid-template-columns: 320px 1fr;
+      grid-template-columns: 320px minmax(0, 1fr);
       flex: 1;
       min-height: calc(100vh - 54px);
     }
@@ -232,7 +238,7 @@
     }
 
     body.zen-mode .workspace {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     /* Sidebar Controls */
@@ -439,7 +445,11 @@
     /* Reader Container */
     .reader-container {
       width: 100%;
-      max-width: 780px;
+      max-width: min(780px, 100%);
+      min-width: 0;
+      box-sizing: border-box;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
       position: relative;
       padding-bottom: 120px;
     }
@@ -448,7 +458,12 @@
       font-size: 22px;
       line-height: 2.05;
       letter-spacing: normal;
-      font-family: var(--font-sans);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei";
+      text-align: left;
+      max-width: 100%;
+      box-sizing: border-box;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
       position: relative;
       user-select: text;
     }
@@ -551,8 +566,8 @@
     }
 
     .reader-text.pointer-highlight .chunk.is-current {
-      background: var(--accent-soft);
-      box-shadow: 0 0 0 3px var(--accent-soft);
+      background: var(--hl-bg);
+      box-shadow: 0 0 0 3px var(--hl-bg), inset 0 -2px 0 var(--hl-edge);
       color: var(--text);
     }
 
@@ -562,7 +577,7 @@
     }
 
     .reader-text.pointer-spotlight .chunk.is-current {
-      background: var(--accent-soft);
+      background: var(--hl-bg);
       font-weight: 600;
     }
 
@@ -981,7 +996,7 @@
         flex-shrink: 0;
       }
       .workspace {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
       .sidebar {
         display: none;
@@ -1041,7 +1056,7 @@
     </div>
 
     <div class="stats-bar">
-      <span class="stat-pill">速度 <strong id="statWpm">360</strong> 字/分</span>
+      <span class="stat-pill">速度 <strong id="statWpm">360</strong> <span class="wpm-unit">字/分</span></span>
       <span class="stat-pill">进度 <strong id="statProgress">0%</strong></span>
       <span class="stat-pill">剩余 <strong id="statEta">--:--</strong></span>
       <span class="stat-pill">意群 <strong id="statChunk">0 / 0</strong></span>
@@ -1089,7 +1104,7 @@
         <div class="control-row">
           <div class="control-label">
             <span>当前阅读速度</span>
-            <span class="control-value"><span id="valWpm">360</span> 字/分</span>
+            <span class="control-value"><span id="valWpm">360</span> <span class="wpm-unit">字/分</span></span>
           </div>
           <input type="range" id="rangeWpm" min="150" max="1200" step="10" value="360" />
         </div>
@@ -1120,14 +1135,14 @@
           <div class="control-row">
             <div class="control-label">
               <span>每 15 秒提速</span>
-              <span class="control-value">+<span id="valRampStep">20</span> 字/分</span>
+              <span class="control-value">+<span id="valRampStep">20</span> <span class="wpm-unit">字/分</span></span>
             </div>
             <input type="range" id="rangeRampStep" min="5" max="80" step="5" value="20" />
           </div>
           <div class="control-row">
             <div class="control-label">
               <span>目标上限速度</span>
-              <span class="control-value"><span id="valRampMax">650</span> 字/分</span>
+              <span class="control-value"><span id="valRampMax">650</span> <span class="wpm-unit">字/分</span></span>
             </div>
             <input type="range" id="rangeRampMax" min="300" max="1400" step="25" value="650" />
           </div>
@@ -1879,6 +1894,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           if (seg.segment.trim().length > 0) {
             tokens.push({
               text: seg.segment,
+              start: seg.index,
+              end: seg.index + seg.segment.length,
               isWordLike: seg.isWordLike,
               isCJK: isCJK(seg.segment)
             });
@@ -1886,13 +1903,20 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         }
         return tokens;
       }
-      // Fallback tokenizer
-      const raw = para.match(/[\u4e00-\u9fff]{1,2}|[A-Za-z0-9'-]+|[^\s]/g) || [];
-      return raw.map(t => ({
-        text: t,
-        isWordLike: /[\u4e00-\u9fffA-Za-z0-9]/.test(t),
-        isCJK: isCJK(t)
-      }));
+      // Fallback tokenizer (keeps source positions so spacing stays faithful)
+      const tokens = [];
+      const re = /[\u4e00-\u9fff]{1,2}|[A-Za-z0-9'’-]+|[^\s]/g;
+      let m;
+      while ((m = re.exec(para)) !== null) {
+        tokens.push({
+          text: m[0],
+          start: m.index,
+          end: m.index + m[0].length,
+          isWordLike: /[\u4e00-\u9fffA-Za-z0-9]/.test(m[0]),
+          isCJK: isCJK(m[0])
+        });
+      }
+      return tokens;
     }
 
     function prepareBookParagraphs(text) {
@@ -1988,9 +2012,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
               joined += tok.text;
             } else {
               const prev = allToks[idx - 1];
-              const needSpace = paraIsCJK
-                ? (tok.isWordLike && !tok.isCJK && ((prev.isWordLike && !prev.isCJK) || /^[,.;:!?]$/.test(prev.text)))
-                : (tok.isWordLike && !/^[([“"'‘]/.test(prev.text));
+              // Use the original text: a space exists only where the source had whitespace.
+              // This keeps real-world, “quotes” and don’t intact (no space before/after - ” ’).
+              const needSpace = !(prev.isCJK || tok.isCJK) && tok.start > prev.end;
               joined += (needSpace ? ' ' : '') + tok.text;
             }
           });
@@ -2004,6 +2028,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
             units: charUnits,
             pIndex,
             headingLevel,
+            tokStart: allToks[0].start,
+            tokEnd: allToks[allToks.length - 1].end,
+            firstCJK: allToks[0].isCJK,
+            lastCJK: allToks[allToks.length - 1].isCJK,
+            spaceAfter: false,
             isParagraphEnd: isParaEnd,
             hasHeavyPunct: heavyPunctRe.test(joined),
             hasSoftPunct: softPunctRe.test(joined),
@@ -2041,6 +2070,13 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         });
 
         flush(true);
+      }
+
+      // Decide whether a space belongs between neighbouring chunks (based on the source text)
+      for (let i = 0; i < chunks.length - 1; i++) {
+        const a = chunks[i];
+        const b = chunks[i + 1];
+        a.spaceAfter = a.pIndex === b.pIndex && !(a.lastCJK || b.firstCJK) && b.tokStart > a.tokEnd;
       }
 
       return chunks;
@@ -2128,7 +2164,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         chunk.el = span;
         pEl.appendChild(span);
 
-        if (!isCJK(chunk.text)) {
+        if (!chunk.spaceAfter) {
+          // no whitespace in the source between this chunk and the next
+        } else {
           pEl.appendChild(document.createTextNode(' '));
         }
       });
@@ -2361,6 +2399,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       els.dockWpm.textContent = `${effectiveWpm} WPM`;
       els.valWpm.textContent = state.wpm;
       els.rangeWpm.value = state.wpm;
+      const curParaForUnit = state.paragraphs[pos.pIndex] || '';
+      const wpmUnitLabel = isCJK(curParaForUnit) ? '字/分' : 'WPM';
+      document.querySelectorAll('.wpm-unit').forEach(el => { el.textContent = wpmUnitLabel; });
       els.statProgress.textContent = `${pct}%`;
       els.progressFill.style.width = `${pct}%`;
       const dockJumpRange = document.getElementById('dockJumpRange');
@@ -3349,21 +3390,28 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         const doc = parser.parseFromString(html, 'text/html');
         doc.querySelectorAll('script, style, nav').forEach(el => el.remove());
 
-        const blocks = Array.from(doc.querySelectorAll('h1, h2, h3, h4, p, li, blockquote'))
-          .map(el => {
-            const text = el.textContent.replace(/\s+/g, ' ').trim();
-            if (!text) return '';
-            if (/^H[1-4]$/.test(el.tagName) && !/^#/.test(text)) {
-              return `## ${text}`;
-            }
-            return text;
-          })
-          .filter(Boolean);
+        // Keep original line breaks: <br> becomes a real newline marker
+        const NL = '\u0001';
+        doc.querySelectorAll('br').forEach(br => br.replaceWith(NL));
+
+        // Only leaf blocks (no duplicated li/blockquote + p text)
+        const BLOCK_SEL = 'h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, dd, dt, figcaption';
+        const blocks = [];
+        doc.querySelectorAll(BLOCK_SEL).forEach(el => {
+          if (el.querySelector(BLOCK_SEL)) return;
+          const lines = el.textContent.replace(/\s+/g, ' ').split(NL).map(s => s.trim()).filter(Boolean);
+          const isHeading = /^H[1-4]$/.test(el.tagName);
+          lines.forEach((ln, li) => {
+            blocks.push(isHeading && li === 0 && !/^#/.test(ln) ? `## ${ln}` : ln);
+          });
+        });
 
         if (blocks.length > 0) {
           chapters.push(blocks.join('\n\n'));
-        } else {
-          const fallback = (doc.body ? doc.body.textContent : '').replace(/\s+/g, ' ').trim();
+        } else if (doc.body) {
+          // No standard blocks: keep line structure of div/tr based pages
+          doc.body.querySelectorAll('div, tr, section, article').forEach(el => el.append(NL));
+          const fallback = doc.body.textContent.replace(/\s+/g, ' ').split(NL).map(s => s.trim()).filter(Boolean).join('\n');
           if (fallback) chapters.push(fallback);
         }
       }
