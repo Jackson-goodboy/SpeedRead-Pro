@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/open-dyslexic@1.0.3/open-dyslexic-regular.min.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
@@ -1395,7 +1396,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       maskRead: false,
       visualBeat: true,
       audioBeat: false,
-      dyslexicFont: localStorage.getItem('speedread_dyslexic_font') !== 'false',
+      dyslexicFont: true,
       fontSize: 22,
       timerId: null,
       rampTimerId: null,
@@ -1467,55 +1468,101 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       chkAutoCloudSync: document.getElementById('chkAutoCloudSync')
     };
 
-    // --- IndexedDB Bookshelf Storage ---
-    const DB_NAME = 'SpeedReadProDB';
-    const STORE_NAME = 'books';
-    let dbPromise = null;
+    // --- Async Storage (localforage / IndexedDB: Metadata & Full Text Separated) ---
+    const metaStore = localforage.createInstance({ name: 'SpeedReadProDB', storeName: 'book_meta' });
+    const textStore = localforage.createInstance({ name: 'SpeedReadProDB', storeName: 'book_texts' });
+    const kvStore = localforage.createInstance({ name: 'SpeedReadProDB', storeName: 'settings' });
 
-    function openDB() {
-      if (dbPromise) return dbPromise;
-      dbPromise = new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = e => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains(STORE_NAME)) {
-            db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-          }
-        };
-        req.onsuccess = e => resolve(e.target.result);
-        req.onerror = e => reject(e.target.error);
-      });
-      return dbPromise;
+    // One-time migration from legacy monolithic 'books' store & localStorage
+    async function migrateLegacyStorage() {
+      try {
+        const migrated = await kvStore.getItem('legacy_migrated_v2');
+        if (migrated) return;
+
+        // Migrate localStorage settings
+        const oldClientId = localStorage.getItem('speedread_gdrive_client_id');
+        if (oldClientId) {
+          await kvStore.setItem('gdrive_client_id', oldClientId);
+          localStorage.removeItem('speedread_gdrive_client_id');
+        }
+        const oldLastId = localStorage.getItem('speedread_last_book_id');
+        if (oldLastId) {
+          await kvStore.setItem('last_book_id', oldLastId);
+          localStorage.removeItem('speedread_last_book_id');
+        }
+        const oldDyslexic = localStorage.getItem('speedread_dyslexic_font');
+        if (oldDyslexic !== null) {
+          await kvStore.setItem('dyslexic_font', oldDyslexic !== 'false');
+          localStorage.removeItem('speedread_dyslexic_font');
+        }
+
+        // Migrate legacy IndexedDB 'books' objectStore if it exists
+        await new Promise(resolve => {
+          const req = indexedDB.open('SpeedReadProDB');
+          req.onsuccess = async e => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('books')) {
+              db.close();
+              resolve();
+              return;
+            }
+            const tx = db.transaction('books', 'readonly');
+            const getAllReq = tx.objectStore('books').getAll();
+            getAllReq.onsuccess = async () => {
+              const oldBooks = getAllReq.result || [];
+              for (const b of oldBooks) {
+                const { text, ...meta } = b;
+                meta.textLength = meta.textLength || (text ? text.length : 0);
+                meta.hasLocalText = Boolean(text);
+                await metaStore.setItem(b.id, meta);
+                if (text) await textStore.setItem(b.id, text);
+              }
+              db.close();
+              resolve();
+            };
+            getAllReq.onerror = () => { db.close(); resolve(); };
+          };
+          req.onerror = () => resolve();
+        });
+
+        await kvStore.setItem('legacy_migrated_v2', true);
+      } catch (e) {}
     }
 
-    async function dbGetAllBooks() {
-      const db = await openDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const req = tx.objectStore(STORE_NAME).getAll();
-        req.onsuccess = () => resolve((req.result || []).sort((a, b) => b.updatedAt - a.updatedAt));
-        req.onerror = () => reject(req.error);
+    async function dbGetAllBookMeta() {
+      const list = [];
+      await metaStore.iterate(val => {
+        if (val && val.id) {
+          // Ensure no heavy text ever lingers in memory list
+          if ('text' in val) delete val.text;
+          list.push(val);
+        }
       });
+      return list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     }
 
-    async function dbSaveBook(book) {
-      const db = await openDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(book);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
+    async function dbSaveBookMeta(meta) {
+      const clean = { ...meta };
+      delete clean.text;
+      await metaStore.setItem(clean.id, clean);
+    }
+
+    async function dbSaveBookFull(meta, text) {
+      if (typeof text === 'string') {
+        await textStore.setItem(meta.id, text);
+        meta.textLength = text.length;
+        meta.hasLocalText = true;
+      }
+      await dbSaveBookMeta(meta);
+    }
+
+    async function dbGetBookText(id) {
+      return await textStore.getItem(id);
     }
 
     async function dbDeleteBook(id) {
-      const db = await openDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).delete(id);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
+      await metaStore.removeItem(id);
+      await textStore.removeItem(id);
     }
 
     let saveProgressTimer = null;
@@ -1537,16 +1584,36 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       book.bookmarks = state.bookmarks;
       book.updatedAt = Date.now();
       try {
-        await dbSaveBook(book);
-        localStorage.setItem('speedread_last_book_id', book.id);
+        await dbSaveBookMeta(book);
+        await kvStore.setItem('last_book_id', book.id);
       } catch (e) {}
     }
 
     async function loadBook(book) {
       pause();
+      let text = await dbGetBookText(book.id);
+
+      // Lazy download single book text from Google Drive if missing locally
+      if (!text && gdriveState.accessToken) {
+        setSyncStatus(`正在按需下载《${book.title}》正文...`);
+        text = await gdriveDownloadBookText(book.id);
+        if (text) {
+          await textStore.setItem(book.id, text);
+          book.hasLocalText = true;
+          book.textLength = text.length;
+          await dbSaveBookMeta(book);
+          setSyncStatus(`已加载《${book.title}》`);
+        }
+      }
+
+      if (!text) {
+        alert(`《${book.title}》的全文尚未缓存在当前设备。请先连接「☁️ 云同步」拉取该书，或在当前设备重新导入。`);
+        return;
+      }
+
       state.currentBookId = book.id;
       state.currentBookTitle = book.title;
-      state.rawText = book.text;
+      state.rawText = text;
       state.bookmarks = Array.isArray(book.bookmarks) ? book.bookmarks : [];
       els.bookmarkCount.textContent = state.bookmarks.length;
       if (book.chunkSize) {
@@ -1560,7 +1627,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       renderReader();
       state.currentIndex = Math.min(book.currentIndex || 0, Math.max(0, state.chunks.length - 1));
       updateHighlight(true);
-      localStorage.setItem('speedread_last_book_id', book.id);
+      await kvStore.setItem('last_book_id', book.id);
     }
 
     function renderBookshelf() {
@@ -1580,14 +1647,17 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         const isCurrent = book.id === state.currentBookId;
         const div = document.createElement('div');
         div.className = `book-item${isCurrent ? ' active-book' : ''}`;
-        const dateStr = new Date(book.updatedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const dateStr = new Date(book.updatedAt || Date.now()).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const lenStr = (book.textLength || 0).toLocaleString();
+        const cacheBadge = book.hasLocalText === false ? '<span style="color:var(--accent);">☁️ 按需下载</span>' : '';
         div.innerHTML = `
           <div class="book-meta">
             <div class="book-title">${escapeHtml(book.title)}</div>
             <div class="book-sub">
               <span>进度 ${book.progressPct || 0}%</span>
-              <span>约 ${book.text.length.toLocaleString()} 字</span>
+              <span>约 ${lenStr} 字</span>
               <span>上次：${dateStr}</span>
+              ${cacheBadge}
             </div>
           </div>
           <div class="book-actions">
@@ -2181,9 +2251,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       updateHighlight(false);
     });
 
-    els.chkDyslexicFont.addEventListener('change', e => {
+    els.chkDyslexicFont.addEventListener('change', async e => {
       state.dyslexicFont = e.target.checked;
-      localStorage.setItem('speedread_dyslexic_font', String(state.dyslexicFont));
+      await kvStore.setItem('dyslexic_font', state.dyslexicFont);
       applyVisualClasses();
       updateHighlight(false);
     });
@@ -2263,43 +2333,46 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       const val = els.textInput.value.trim();
       if (val) {
         const title = els.bookTitleInput.value.trim() || val.slice(0, 22).replace(/\s+/g, ' ') + '...';
-        const newBook = {
+        const newBookMeta = {
           id: 'book_' + Date.now(),
           title,
-          text: val,
+          textLength: val.length,
+          hasLocalText: true,
+          cloudTextUploaded: false,
           currentIndex: 0,
           progressPct: 0,
           chunkSize: state.chunkSize,
           wpm: state.wpm,
+          bookmarks: [],
           updatedAt: Date.now()
         };
         try {
-          await dbSaveBook(newBook);
-          state.books.unshift(newBook);
+          await dbSaveBookFull(newBookMeta, val);
+          state.books.unshift(newBookMeta);
         } catch (e) {}
-        await loadBook(newBook);
+        await loadBook(newBookMeta);
         renderBookshelf();
       }
       closeModal();
     });
 
-    // --- Google Drive Cloud Sync (OAuth 2.0 + appDataFolder) ---
-    const GDRIVE_SYNC_FILENAME = 'speedread-pro-sync.json';
+    // --- Google Drive Cloud Sync (Split Metadata & Per-Book Text to prevent iOS OOM) ---
+    const GDRIVE_META_FILENAME = 'speedread-pro-meta.json';
+    const GDRIVE_LEGACY_FILENAME = 'speedread-pro-sync.json';
     const gdriveState = {
-      clientId: localStorage.getItem('speedread_gdrive_client_id') || '',
+      clientId: '',
       accessToken: null,
-      fileId: null,
+      metaFileId: null,
       isSyncing: false
     };
-    els.gdriveClientIdInput.value = gdriveState.clientId;
 
     function setSyncStatus(msg, isError = false) {
       els.syncStatusBox.textContent = `状态：${msg}`;
       els.syncStatusBox.style.color = isError ? 'var(--pointer-color)' : 'var(--text)';
     }
 
-    async function gdriveFindSyncFile() {
-      const q = encodeURIComponent(`name='${GDRIVE_SYNC_FILENAME}' and trashed=false`);
+    async function gdriveFindFile(filename) {
+      const q = encodeURIComponent(`name='${filename}' and trashed=false`);
       const res = await fetch(
         `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)`,
         { headers: { Authorization: `Bearer ${gdriveState.accessToken}` } }
@@ -2309,6 +2382,64 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       return data.files && data.files.length > 0 ? data.files[0].id : null;
     }
 
+    async function gdriveUploadMultipart(existingId, filename, contentStr, mimeType = 'application/json') {
+      const boundary = '-------speedread_sync_boundary';
+      const metadata = existingId
+        ? { name: filename }
+        : { name: filename, parents: ['appDataFolder'] };
+
+      const body =
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+        JSON.stringify(metadata) +
+        `\r\n--${boundary}\r\nContent-Type: ${mimeType}; charset=UTF-8\r\n\r\n` +
+        contentStr +
+        `\r\n--${boundary}--`;
+
+      const url = existingId
+        ? `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=multipart`
+        : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+
+      const res = await fetch(url, {
+        method: existingId ? 'PATCH' : 'POST',
+        headers: {
+          Authorization: `Bearer ${gdriveState.accessToken}`,
+          'Content-Type': `multipart/related; boundary=${boundary}`
+        },
+        body
+      });
+      if (!res.ok) throw new Error(`上传 ${filename} 失败 (${res.status})`);
+      return await res.json();
+    }
+
+    async function gdriveUploadBookTextIfNeeded(bookMeta) {
+      if (bookMeta.cloudTextUploaded) return;
+      const text = await dbGetBookText(bookMeta.id);
+      if (!text) return;
+      const textFilename = `speedread-book-${bookMeta.id}.txt`;
+      const existingId = await gdriveFindFile(textFilename);
+      if (!existingId) {
+        await gdriveUploadMultipart(null, textFilename, text, 'text/plain');
+      }
+      bookMeta.cloudTextUploaded = true;
+      await dbSaveBookMeta(bookMeta);
+    }
+
+    async function gdriveDownloadBookText(bookId) {
+      try {
+        const textFilename = `speedread-book-${bookId}.txt`;
+        const fileId = await gdriveFindFile(textFilename);
+        if (!fileId) return null;
+        const res = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+          { headers: { Authorization: `Bearer ${gdriveState.accessToken}` } }
+        );
+        if (!res.ok) return null;
+        return await res.text();
+      } catch (e) {
+        return null;
+      }
+    }
+
     async function gdrivePush(silent = false) {
       if (!gdriveState.accessToken) {
         if (!silent) setSyncStatus('请先登录 Google 账号', true);
@@ -2316,49 +2447,38 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }
       if (gdriveState.isSyncing) return;
       gdriveState.isSyncing = true;
-      if (!silent) setSyncStatus('正在上传书架与进度到 Google Drive...');
+      if (!silent) setSyncStatus('正在同步阅读进度与元数据到 Google Drive...');
       try {
         await saveCurrentBookProgress();
-        const payload = JSON.stringify({
-          version: 1,
-          updatedAt: Date.now(),
-          lastBookId: state.currentBookId,
-          books: state.books
-        });
 
-        if (!gdriveState.fileId) {
-          gdriveState.fileId = await gdriveFindSyncFile();
+        // Upload any un-uploaded book texts individually (only once per book)
+        for (const book of state.books) {
+          if (!book.cloudTextUploaded && book.hasLocalText !== false) {
+            if (!silent) setSyncStatus(`正在上传《${book.title}》正文...`);
+            await gdriveUploadBookTextIfNeeded(book);
+          }
         }
 
-        const boundary = '-------speedread_sync_boundary';
-        const metadata = gdriveState.fileId
-          ? { name: GDRIVE_SYNC_FILENAME }
-          : { name: GDRIVE_SYNC_FILENAME, parents: ['appDataFolder'] };
-
-        const body =
-          `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
-          JSON.stringify(metadata) +
-          `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n` +
-          payload +
-          `\r\n--${boundary}--`;
-
-        const url = gdriveState.fileId
-          ? `https://www.googleapis.com/upload/drive/v3/files/${gdriveState.fileId}?uploadType=multipart`
-          : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
-
-        const res = await fetch(url, {
-          method: gdriveState.fileId ? 'PATCH' : 'POST',
-          headers: {
-            Authorization: `Bearer ${gdriveState.accessToken}`,
-            'Content-Type': `multipart/related; boundary=${boundary}`
-          },
-          body
+        // Upload lightweight metadata & progress JSON only (a few KB)
+        const lightBooks = state.books.map(b => {
+          const { text, ...meta } = b;
+          return meta;
         });
-        if (!res.ok) throw new Error(`上传失败 (${res.status})`);
-        const saved = await res.json();
-        gdriveState.fileId = saved.id;
+        const payload = JSON.stringify({
+          version: 2,
+          updatedAt: Date.now(),
+          lastBookId: state.currentBookId,
+          books: lightBooks
+        });
+
+        if (!gdriveState.metaFileId) {
+          gdriveState.metaFileId = await gdriveFindFile(GDRIVE_META_FILENAME);
+        }
+        const saved = await gdriveUploadMultipart(gdriveState.metaFileId, GDRIVE_META_FILENAME, payload, 'application/json');
+        gdriveState.metaFileId = saved.id;
+
         const nowStr = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        setSyncStatus(`已同步到 Google Drive（${nowStr}，共 ${state.books.length} 本书）`);
+        setSyncStatus(`已轻量化同步（${nowStr}，共 ${state.books.length} 本书）`);
       } catch (err) {
         if (!silent) setSyncStatus(err.message, true);
       } finally {
@@ -2373,43 +2493,72 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }
       if (gdriveState.isSyncing) return;
       gdriveState.isSyncing = true;
-      setSyncStatus('正在从 Google Drive 拉取最新书籍与进度...');
+      setSyncStatus('正在拉取云端轻量书架与进度...');
       try {
-        const fileId = await gdriveFindSyncFile();
-        if (!fileId) {
-          setSyncStatus('云端还没有备份文件，请先在有书的设备上点击「上传到云端」。');
-          return;
-        }
-        gdriveState.fileId = fileId;
-        const res = await fetch(
-          `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
-          { headers: { Authorization: `Bearer ${gdriveState.accessToken}` } }
-        );
-        if (!res.ok) throw new Error(`拉取失败 (${res.status})`);
-        const cloudData = await res.json();
-        const cloudBooks = Array.isArray(cloudData.books) ? cloudData.books : [];
+        let metaFileId = await gdriveFindFile(GDRIVE_META_FILENAME);
+        let cloudData = null;
 
-        // Smart merge by updatedAt
+        if (metaFileId) {
+          gdriveState.metaFileId = metaFileId;
+          const res = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${metaFileId}?alt=media`,
+            { headers: { Authorization: `Bearer ${gdriveState.accessToken}` } }
+          );
+          if (!res.ok) throw new Error(`拉取失败 (${res.status})`);
+          cloudData = await res.json();
+        } else {
+          // Legacy v1 fallback migration: split old monolithic JSON if present
+          const legacyId = await gdriveFindFile(GDRIVE_LEGACY_FILENAME);
+          if (!legacyId) {
+            setSyncStatus('云端还没有备份文件，请先在有书的设备上点击「上传到云端」。');
+            return;
+          }
+          setSyncStatus('检测到旧版云端备份，正在拆分为轻量格式...');
+          const res = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${legacyId}?alt=media`,
+            { headers: { Authorization: `Bearer ${gdriveState.accessToken}` } }
+          );
+          if (!res.ok) throw new Error(`拉取旧版备份失败 (${res.status})`);
+          cloudData = await res.json();
+        }
+
+        const cloudBooks = Array.isArray(cloudData.books) ? cloudData.books : [];
         const mergedMap = new Map();
         state.books.forEach(b => mergedMap.set(b.id, b));
+
         for (const cb of cloudBooks) {
-          const local = mergedMap.get(cb.id);
-          if (!local || (cb.updatedAt || 0) >= (local.updatedAt || 0)) {
-            mergedMap.set(cb.id, cb);
-            await dbSaveBook(cb);
+          const { text, ...cbMeta } = cb;
+          const local = mergedMap.get(cbMeta.id);
+          const existingLocalText = await dbGetBookText(cbMeta.id);
+
+          // If legacy v1 backup included inline text, cache it once in textStore & upload split file
+          if (text && !existingLocalText) {
+            await textStore.setItem(cbMeta.id, text);
+            cbMeta.textLength = text.length;
+            cbMeta.hasLocalText = true;
+            await gdriveUploadBookTextIfNeeded(cbMeta);
+          } else {
+            cbMeta.hasLocalText = Boolean(existingLocalText);
+            cbMeta.textLength = cbMeta.textLength || (local && local.textLength) || 0;
+          }
+
+          if (!local || (cbMeta.updatedAt || 0) >= (local.updatedAt || 0)) {
+            mergedMap.set(cbMeta.id, cbMeta);
+            await dbSaveBookMeta(cbMeta);
           }
         }
 
         state.books = Array.from(mergedMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
         renderBookshelf();
 
+        // Only download full text for the single active book!
         const targetId = cloudData.lastBookId || (state.books[0] && state.books[0].id);
         const targetBook = state.books.find(b => b.id === targetId);
         if (targetBook) {
           await loadBook(targetBook);
         }
         const nowStr = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        setSyncStatus(`已从云端恢复（${nowStr}，共 ${state.books.length} 本书）`);
+        setSyncStatus(`已同步最新进度（${nowStr}，共 ${state.books.length} 本书）`);
       } catch (err) {
         setSyncStatus(err.message, true);
       } finally {
@@ -2424,11 +2573,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     document.getElementById('btnCloseSync').addEventListener('click', () => {
       els.syncModal.classList.remove('open');
     });
-    els.gdriveClientIdInput.addEventListener('change', e => {
+    els.gdriveClientIdInput.addEventListener('change', async e => {
       gdriveState.clientId = e.target.value.trim();
-      localStorage.setItem('speedread_gdrive_client_id', gdriveState.clientId);
+      await kvStore.setItem('gdrive_client_id', gdriveState.clientId);
     });
-    document.getElementById('btnGdriveLogin').addEventListener('click', () => {
+    document.getElementById('btnGdriveLogin').addEventListener('click', async () => {
       const clientId = els.gdriveClientIdInput.value.trim();
       if (!clientId) {
         setSyncStatus('请先粘贴你的 Google OAuth Client ID', true);
@@ -2443,7 +2592,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         return;
       }
       gdriveState.clientId = clientId;
-      localStorage.setItem('speedread_gdrive_client_id', clientId);
+      await kvStore.setItem('gdrive_client_id', clientId);
 
       const tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: clientId,
@@ -2914,12 +3063,23 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }, 900);
     });
 
-    // Init: load bookshelf & restore last reading position
+    // Init: load async settings, bookshelf metadata & restore last reading position
     (async function initApp() {
       try {
-        state.books = await dbGetAllBooks();
+        await migrateLegacyStorage();
+
+        const savedDyslexic = await kvStore.getItem('dyslexic_font');
+        if (savedDyslexic !== null) state.dyslexicFont = Boolean(savedDyslexic);
+
+        const savedClientId = await kvStore.getItem('gdrive_client_id');
+        if (savedClientId) {
+          gdriveState.clientId = savedClientId;
+          els.gdriveClientIdInput.value = savedClientId;
+        }
+
+        state.books = await dbGetAllBookMeta();
         els.bookCount.textContent = state.books.length;
-        const lastId = localStorage.getItem('speedread_last_book_id');
+        const lastId = await kvStore.getItem('last_book_id');
         const lastBook = state.books.find(b => b.id === lastId) || state.books[0];
         if (lastBook) {
           await loadBook(lastBook);
