@@ -2541,10 +2541,12 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     });
 
     // --- Google Drive Cloud Sync (Split Metadata & Per-Book Text to prevent iOS OOM) ---
+    // 可选：把你的 Client ID 填在下面引号里，以后在任何新设备打开网页都不用再粘贴
+    const DEFAULT_GDRIVE_CLIENT_ID = '136401890368-ap1tama7g9tpq8aqrh5ugu1n7p5iatp5.apps.googleusercontent.com';
     const GDRIVE_META_FILENAME = 'speedread-pro-meta.json';
     const GDRIVE_LEGACY_FILENAME = 'speedread-pro-sync.json';
     const gdriveState = {
-      clientId: '',
+      clientId: DEFAULT_GDRIVE_CLIENT_ID,
       accessToken: null,
       metaFileId: null,
       isSyncing: false
@@ -2761,37 +2763,50 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       gdriveState.clientId = e.target.value.trim();
       await kvStore.setItem('gdrive_client_id', gdriveState.clientId);
     });
+    async function saveGdriveToken(token, expiresInSec = 3600) {
+      gdriveState.accessToken = token;
+      const exp = Date.now() + Math.max(60, Number(expiresInSec) - 120) * 1000;
+      await kvStore.setItem('gdrive_token', token);
+      await kvStore.setItem('gdrive_token_exp', exp);
+      await kvStore.setItem('gdrive_authed_before', true);
+    }
+
+    function requestGdriveAuth({ silent = false } = {}) {
+      if (!gdriveState.clientId) return;
+      if (location.protocol === 'file:') {
+        if (!silent) setSyncStatus('Google 登录不支持 file:// 本地文件打开，请部署到 HTTPS 网址或使用 localhost 打开', true);
+        return;
+      }
+      if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
+        if (!silent) setSyncStatus('Google 登录组件尚未加载，请检查网络后刷新页面', true);
+        return;
+      }
+
+      const tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: gdriveState.clientId,
+        scope: 'https://www.googleapis.com/auth/drive.appdata',
+        callback: async resp => {
+          if (resp.error) {
+            if (!silent) setSyncStatus(`登录失败：${resp.error}`, true);
+            return;
+          }
+          await saveGdriveToken(resp.access_token, resp.expires_in);
+          setSyncStatus('已连接 Google Drive，正在拉取最新进度...');
+          await gdrivePull(false);
+        }
+      });
+      tokenClient.requestAccessToken({ prompt: silent ? '' : 'select_account' });
+    }
+
     document.getElementById('btnGdriveLogin').addEventListener('click', async () => {
       const clientId = els.gdriveClientIdInput.value.trim();
       if (!clientId) {
         setSyncStatus('请先粘贴你的 Google OAuth Client ID', true);
         return;
       }
-      if (location.protocol === 'file:') {
-        setSyncStatus('Google 登录不支持 file:// 本地文件打开，请部署到 HTTPS 网址或使用 localhost 打开', true);
-        return;
-      }
-      if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
-        setSyncStatus('Google 登录组件尚未加载，请检查网络后刷新页面', true);
-        return;
-      }
       gdriveState.clientId = clientId;
       await kvStore.setItem('gdrive_client_id', clientId);
-
-      const tokenClient = google.accounts.oauth2.initTokenClient({
-        client_id: clientId,
-        scope: 'https://www.googleapis.com/auth/drive.appdata',
-        callback: async resp => {
-          if (resp.error) {
-            setSyncStatus(`登录失败：${resp.error}`, true);
-            return;
-          }
-          gdriveState.accessToken = resp.access_token;
-          setSyncStatus('已连接 Google Drive，正在拉取最新进度...');
-          await gdrivePull();
-        }
-      });
-      tokenClient.requestAccessToken({ prompt: 'consent' });
+      requestGdriveAuth({ silent: false });
     });
     document.getElementById('btnGdrivePush').addEventListener('click', () => gdrivePush(false));
     document.getElementById('btnGdrivePull').addEventListener('click', () => gdrivePull(true));
@@ -3238,7 +3253,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         const savedDyslexic = await kvStore.getItem('dyslexic_font');
         if (savedDyslexic !== null) state.dyslexicFont = Boolean(savedDyslexic);
 
-        const savedClientId = await kvStore.getItem('gdrive_client_id');
+        const savedClientId = (await kvStore.getItem('gdrive_client_id')) || DEFAULT_GDRIVE_CLIENT_ID;
         if (savedClientId) {
           gdriveState.clientId = savedClientId;
           els.gdriveClientIdInput.value = savedClientId;
@@ -3250,8 +3265,26 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         const lastBook = state.books.find(b => b.id === lastId) || state.books[0];
         if (lastBook) {
           await loadBook(lastBook);
-          return;
+        } else {
+          renderReader();
         }
+
+        // Restore cached token or silently refresh if authorized before
+        const cachedToken = await kvStore.getItem('gdrive_token');
+        const cachedExp = await kvStore.getItem('gdrive_token_exp');
+        const authedBefore = await kvStore.getItem('gdrive_authed_before');
+        if (cachedToken && cachedExp && Date.now() < cachedExp) {
+          gdriveState.accessToken = cachedToken;
+          setSyncStatus('已自动恢复 Google Drive 连接');
+          gdrivePull(false);
+        } else if (gdriveState.clientId && authedBefore && location.protocol !== 'file:') {
+          setTimeout(() => {
+            if (typeof google !== 'undefined' && google.accounts && google.accounts.oauth2) {
+              requestGdriveAuth({ silent: true });
+            }
+          }, 1200);
+        }
+        return;
       } catch (e) {}
       renderReader();
     })();
