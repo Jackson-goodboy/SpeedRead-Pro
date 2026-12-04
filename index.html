@@ -1469,9 +1469,63 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     };
 
     // --- Async Storage (localforage / IndexedDB: Metadata & Full Text Separated) ---
-    const metaStore = localforage.createInstance({ name: 'SpeedReadProDB', storeName: 'book_meta' });
-    const textStore = localforage.createInstance({ name: 'SpeedReadProDB', storeName: 'book_texts' });
-    const kvStore = localforage.createInstance({ name: 'SpeedReadProDB', storeName: 'settings' });
+    function createSafeStore(dbName) {
+      if (typeof localforage !== 'undefined') {
+        return localforage.createInstance({ name: dbName });
+      }
+      // Lightweight IndexedDB fallback if CDN is unavailable
+      let p = null;
+      const getDB = () => p || (p = new Promise((res, rej) => {
+        const req = indexedDB.open(dbName, 1);
+        req.onupgradeneeded = e => e.target.result.createObjectStore('kv');
+        req.onsuccess = e => res(e.target.result);
+        req.onerror = e => rej(e.target.error);
+      }));
+      return {
+        async getItem(k) {
+          const db = await getDB();
+          return new Promise((res, rej) => {
+            const r = db.transaction('kv', 'readonly').objectStore('kv').get(k);
+            r.onsuccess = () => res(r.result === undefined ? null : r.result);
+            r.onerror = () => rej(r.error);
+          });
+        },
+        async setItem(k, v) {
+          const db = await getDB();
+          return new Promise((res, rej) => {
+            const tx = db.transaction('kv', 'readwrite');
+            tx.objectStore('kv').put(v, k);
+            tx.oncomplete = () => res(v);
+            tx.onerror = () => rej(tx.error);
+          });
+        },
+        async removeItem(k) {
+          const db = await getDB();
+          return new Promise((res, rej) => {
+            const tx = db.transaction('kv', 'readwrite');
+            tx.objectStore('kv').delete(k);
+            tx.oncomplete = () => res();
+            tx.onerror = () => rej(tx.error);
+          });
+        },
+        async iterate(fn) {
+          const db = await getDB();
+          return new Promise((res, rej) => {
+            const r = db.transaction('kv', 'readonly').objectStore('kv').openCursor();
+            r.onsuccess = e => {
+              const cur = e.target.result;
+              if (cur) { fn(cur.value, cur.key); cur.continue(); }
+              else res();
+            };
+            r.onerror = () => rej(r.error);
+          });
+        }
+      };
+    }
+
+    const metaStore = createSafeStore('SpeedReadPro_Meta');
+    const textStore = createSafeStore('SpeedReadPro_Texts');
+    const kvStore = createSafeStore('SpeedReadPro_KV');
 
     // One-time migration from legacy monolithic 'books' store & localStorage
     async function migrateLegacyStorage() {
@@ -2331,7 +2385,15 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     document.getElementById('btnCancelModal').addEventListener('click', closeModal);
     document.getElementById('btnApplyText').addEventListener('click', async () => {
       const val = els.textInput.value.trim();
-      if (val) {
+      if (!val) {
+        closeModal();
+        return;
+      }
+      const btn = document.getElementById('btnApplyText');
+      const prevText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '正在保存与排版...';
+      try {
         const title = els.bookTitleInput.value.trim() || val.slice(0, 22).replace(/\s+/g, ' ') + '...';
         const newBookMeta = {
           id: 'book_' + Date.now(),
@@ -2346,14 +2408,17 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           bookmarks: [],
           updatedAt: Date.now()
         };
-        try {
-          await dbSaveBookFull(newBookMeta, val);
-          state.books.unshift(newBookMeta);
-        } catch (e) {}
+        await dbSaveBookFull(newBookMeta, val);
+        state.books.unshift(newBookMeta);
         await loadBook(newBookMeta);
         renderBookshelf();
+        closeModal();
+      } catch (e) {
+        alert('保存书籍失败：' + (e && e.message ? e.message : e));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevText;
       }
-      closeModal();
     });
 
     // --- Google Drive Cloud Sync (Split Metadata & Per-Book Text to prevent iOS OOM) ---
