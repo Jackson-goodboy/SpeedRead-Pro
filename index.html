@@ -2593,6 +2593,12 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)`,
         { headers: { Authorization: `Bearer ${gdriveState.accessToken}` } }
       );
+      if (res.status === 401) {
+        gdriveState.accessToken = null;
+        await kvStore.removeItem('gdrive_token');
+        await kvStore.removeItem('gdrive_token_exp');
+        throw new Error('Google 登录已过期（401），请重新点击「登录 Google 账号」');
+      }
       if (!res.ok) throw new Error(`查询云端文件失败 (${res.status})`);
       const data = await res.json();
       return data.files && data.files.length > 0 ? data.files[0].id : null;
