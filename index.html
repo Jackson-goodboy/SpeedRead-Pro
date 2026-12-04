@@ -105,6 +105,13 @@
       justify-content: space-between;
       gap: 14px;
       flex-wrap: wrap;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    body.immersive-active .topbar {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-100%);
     }
 
     .brand {
@@ -434,12 +441,13 @@
       width: 100%;
       max-width: 780px;
       position: relative;
+      padding-bottom: 120px;
     }
 
     .reader-text {
       font-size: 22px;
       line-height: 2.05;
-      letter-spacing: 0.02em;
+      letter-spacing: normal;
       font-family: var(--font-sans);
       position: relative;
       user-select: text;
@@ -452,8 +460,8 @@
     .reader-text.dyslexic-font,
     .rsvp-chunk.dyslexic-font {
       font-family: "OpenDyslexic", "OpenDyslexic3", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-      letter-spacing: 0.07em;
-      word-spacing: 0.16em;
+      letter-spacing: normal;
+      word-spacing: normal;
       line-height: 2.2;
     }
 
@@ -461,13 +469,30 @@
       margin-bottom: 1.35em;
     }
 
+    /* Markdown headings */
+    .reader-heading {
+      font-weight: 800;
+      line-height: 1.45;
+      margin: 1.8em 0 0.8em;
+      color: var(--text);
+    }
+
+    .reader-heading:first-child {
+      margin-top: 0.4em;
+    }
+
+    .reader-heading-1 { font-size: 1.75em; }
+    .reader-heading-2 { font-size: 1.45em; }
+    .reader-heading-3 { font-size: 1.22em; }
+    .reader-heading-4 { font-size: 1.1em; }
+
     /* Chunks */
     .chunk {
       display: inline;
-      border-radius: 6px;
-      padding: 2px 3px;
-      margin: 0 1px;
-      transition: opacity 0.22s ease, background-color 0.12s ease, color 0.12s ease;
+      border-radius: 4px;
+      padding: 0;
+      margin: 0;
+      transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
       cursor: text;
       position: relative;
       user-select: text;
@@ -496,15 +521,6 @@
       display: inline-flex;
     }
 
-    .reader-text.show-chunk-guides .chunk {
-      border-right: 1px dashed color-mix(in srgb, var(--border) 75%, transparent);
-      padding-right: 6px;
-      margin-right: 4px;
-    }
-
-    .reader-text.show-chunk-guides .chunk:last-child {
-      border-right: none;
-    }
 
     /* Regression Prevention States */
     .chunk.is-read {
@@ -536,7 +552,7 @@
 
     .reader-text.pointer-highlight .chunk.is-current {
       background: var(--accent-soft);
-      box-shadow: 0 0 0 2px var(--accent-strong);
+      box-shadow: 0 0 0 3px var(--accent-soft);
       color: var(--text);
     }
 
@@ -649,6 +665,45 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    body.immersive-active .dock {
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 120%);
+    }
+
+    .immersive-pause-btn {
+      position: fixed;
+      right: 20px;
+      bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+      z-index: 60;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--surface) 78%, transparent);
+      backdrop-filter: blur(10px);
+      color: var(--text);
+      font-size: 18px;
+      display: grid;
+      place-items: center;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.85);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    body.immersive-active .immersive-pause-btn {
+      opacity: 0.58;
+      pointer-events: auto;
+      transform: scale(1);
+    }
+
+    body.immersive-active .immersive-pause-btn:hover {
+      opacity: 0.95;
     }
 
     .dock button {
@@ -1041,6 +1096,17 @@
 
         <div class="toggle-row">
           <div>
+            <div>渐进热身速度 (20秒热身)</div>
+            <div class="toggle-desc">每次开始阅读前 20 秒，从设定 WPM 的 60% 平滑升至 100%</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chkWarmup" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div>
             <div>自动渐进提速 (Auto-Ramp)</div>
             <div class="toggle-desc">阅读过程中自动缓慢加速，突破默读瓶颈</div>
           </div>
@@ -1247,6 +1313,9 @@
     </div>
   </div>
 
+  <!-- Immersive Mode Floating Pause Button -->
+  <button id="immersivePauseBtn" class="immersive-pause-btn" title="暂停阅读">⏸</button>
+
   <!-- Text Input Modal -->
   <div class="modal-backdrop" id="inputModal">
     <div class="modal">
@@ -1393,6 +1462,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       currentBookId: null,
       currentBookTitle: '中文速读示例',
       books: [],
+      deletedBookIds: {},  // { [bookId]: deletedAtTimestamp }
       bookmarks: [],       // [{ id, chunkIndex, pct, snippet, note, createdAt }]
       toc: [],             // [{ title, pIndex, pct }]
       pendingChapters: null, // optional chapter markers from EPUB/PDF import
@@ -1408,6 +1478,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       mode: 'scroll',      // 'scroll' | 'rsvp' | 'spotlight'
       pointerStyle: 'highlight', // 'highlight' | 'underline' | 'laser'
       wpm: 360,
+      warmupSpeed: true,
+      playStartTime: 0,
+      immersiveTimerId: null,
       autoRamp: true,
       rampStep: 20,
       rampMax: 650,
@@ -1447,6 +1520,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       btnPlay: document.getElementById('btnPlay'),
       rangeWpm: document.getElementById('rangeWpm'),
       valWpm: document.getElementById('valWpm'),
+      chkWarmup: document.getElementById('chkWarmup'),
       chkAutoRamp: document.getElementById('chkAutoRamp'),
       rampSettings: document.getElementById('rampSettings'),
       rangeRampStep: document.getElementById('rangeRampStep'),
@@ -1772,8 +1846,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         div.querySelector('.btn-del-book').addEventListener('click', async () => {
           await dbDeleteBook(book.id);
           state.books = state.books.filter(b => b.id !== book.id);
+          state.deletedBookIds[book.id] = Date.now();
+          await kvStore.setItem('deleted_book_ids', state.deletedBookIds);
           if (state.currentBookId === book.id) state.currentBookId = null;
           renderBookshelf();
+          scheduleCloudPush();
         });
         els.bookList.appendChild(div);
       });
@@ -1784,11 +1861,19 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       return /[\u4e00-\u9fff]/.test(str);
     }
 
+    // Cached native word segmenters (zh-CN dictionary-based for Chinese, en for others)
+    const segmenterCache = {};
+    function getSegmenter(lang) {
+      if (!segmenterCache[lang]) {
+        segmenterCache[lang] = new Intl.Segmenter(lang, { granularity: 'word' });
+      }
+      return segmenterCache[lang];
+    }
+
     function tokenizeParagraph(para) {
-      // Use Intl.Segmenter for natural Chinese/Japanese/English word segmentation if available
+      // Native Intl.Segmenter: complete words first, chunks are merged from whole words later
       if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-        const lang = isCJK(para) ? 'zh-CN' : 'en';
-        const segmenter = new Intl.Segmenter(lang, { granularity: 'word' });
+        const segmenter = getSegmenter(isCJK(para) ? 'zh-CN' : 'en');
         const tokens = [];
         for (const seg of segmenter.segment(para)) {
           if (seg.segment.trim().length > 0) {
@@ -1827,72 +1912,131 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       state.totalChars = Math.max(1, acc);
     }
 
+    // Opening brackets/quotes cannot end a chunk, so they stay glued to the word that follows.
+    // Every other punctuation mark is attached to the END of the previous chunk.
+    const OPENING_PUNCT_RE = /^[“‘（(《〈【「『［\[{〔]+$/;
+    // Common single-character function words: safe break points between single-char tokens
+    const CJK_FUNC_CHARS = new Set('的了是在和与及就也都而但把被让给对向从到着过吗呢吧啊呀不很还又才只有没这那一我你他她它们个'.split(''));
+
+    function isGluedSingle(tok) {
+      return tok && tok.isWordLike && tok.isCJK && tok.text.length === 1 && !CJK_FUNC_CHARS.has(tok.text);
+    }
+
+    // The dictionary segmenter sometimes leaves a word or name in fragments (办公|室, 晃|动, 克丽|斯|汀).
+    // A fragment is a lone non-function character, so never break next to one.
+    function wouldSplitWord(prevWord, nextWord) {
+      if (!prevWord || !nextWord || !prevWord.isCJK || !nextWord.isCJK) return false;
+      return isGluedSingle(prevWord) || isGluedSingle(nextWord);
+    }
+
     function buildChunksSlice(startP, endP, chunkSize) {
       const chunks = [];
       const heavyPunctRe = /[。！？!?;；:：]$/;
       const softPunctRe = /[，,、—…]$/;
 
       for (let pIndex = startP; pIndex < endP; pIndex++) {
-        const para = state.paragraphs[pIndex];
-        if (!para) continue;
+        const rawPara = state.paragraphs[pIndex];
+        if (!rawPara) continue;
+        const headingMatch = rawPara.match(/^(#{1,6})\s+(.*)$/);
+        const headingLevel = headingMatch ? headingMatch[1].length : 0;
+        const para = headingMatch ? headingMatch[2] : rawPara;
+        if (!para.trim()) continue;
+
         const tokens = tokenizeParagraph(para);
         const paraIsCJK = isCJK(para);
+
+        // Step 1: group tokens into units = [opening marks] + whole word + [trailing punctuation]
+        const units = [];
+        let pendingPrefix = [];
+        for (const tok of tokens) {
+          if (tok.isWordLike) {
+            units.push({ toks: [...pendingPrefix, tok], word: tok });
+            pendingPrefix = [];
+          } else if (OPENING_PUNCT_RE.test(tok.text)) {
+            pendingPrefix.push(tok);
+          } else if (units.length > 0 && pendingPrefix.length === 0) {
+            units[units.length - 1].toks.push(tok);
+          } else {
+            // Punctuation with no previous word in this paragraph: glue to the next word
+            pendingPrefix.push(tok);
+          }
+        }
+        if (pendingPrefix.length > 0) {
+          if (units.length > 0) units[units.length - 1].toks.push(...pendingPrefix);
+          else units.push({ toks: pendingPrefix, word: pendingPrefix[0] });
+        }
+
+        // Step 2: merge whole-word units into chunks of the target size
+        const target = paraIsCJK ? Math.max(2, chunkSize * 2) : chunkSize;
+        const weightOf = u => {
+          if (!paraIsCJK) return u.word.isWordLike ? 1 : 0;
+          const w = u.word;
+          if (!w.isWordLike) return 0;
+          return w.isCJK ? w.text.length : 2;
+        };
+
         let buffer = [];
-        let unitCount = 0;
+        let weight = 0;
 
         const flush = (isParaEnd = false) => {
           if (buffer.length === 0) return;
+          const allToks = [];
+          buffer.forEach(u => allToks.push(...u.toks));
           let joined = '';
-          buffer.forEach((tok, idx) => {
+          allToks.forEach((tok, idx) => {
             if (idx === 0) {
               joined += tok.text;
             } else {
-              const prev = buffer[idx - 1];
-              const needSpace = !paraIsCJK && tok.isWordLike && !/^[([“"']/.test(prev.text);
+              const prev = allToks[idx - 1];
+              const needSpace = paraIsCJK
+                ? (tok.isWordLike && !tok.isCJK && ((prev.isWordLike && !prev.isCJK) || /^[,.;:!?]$/.test(prev.text)))
+                : (tok.isWordLike && !/^[([“"'‘]/.test(prev.text));
               joined += (needSpace ? ' ' : '') + tok.text;
             }
           });
 
           const charUnits = paraIsCJK
             ? Math.max(1, joined.replace(/[^\u4e00-\u9fffA-Za-z0-9]/g, '').length)
-            : Math.max(1, buffer.filter(t => t.isWordLike).length);
+            : Math.max(1, allToks.filter(t => t.isWordLike).length);
 
           chunks.push({
             text: joined,
             units: charUnits,
             pIndex,
+            headingLevel,
             isParagraphEnd: isParaEnd,
             hasHeavyPunct: heavyPunctRe.test(joined),
             hasSoftPunct: softPunctRe.test(joined),
             el: null
           });
           buffer = [];
-          unitCount = 0;
+          weight = 0;
         };
 
-        tokens.forEach((tok, i) => {
-          if (!tok.isWordLike && /^[，。！？；：、,.!?;:”）"'\]】》]+$/.test(tok.text)) {
-            if (buffer.length > 0) {
-              buffer.push(tok);
-              if (heavyPunctRe.test(tok.text) || (softPunctRe.test(tok.text) && unitCount >= Math.max(2, chunkSize - 1))) {
-                flush(false);
-              }
-            } else if (chunks.length > 0 && chunks[chunks.length - 1].pIndex === pIndex) {
-              chunks[chunks.length - 1].text += tok.text;
-              if (heavyPunctRe.test(tok.text)) chunks[chunks.length - 1].hasHeavyPunct = true;
+        units.forEach((unit, i) => {
+          if (buffer.length > 0) {
+            const prevUnit = buffer[buffer.length - 1];
+            const prevEndsWithPunct = !prevUnit.toks[prevUnit.toks.length - 1].isWordLike;
+            const wouldOvershoot = weight + weightOf(unit) > target * 1.5;
+            // Break only on whole-word boundaries; never split unknown multi-char names
+            const glued = !prevEndsWithPunct && unit.toks[0] === unit.word && wouldSplitWord(prevUnit.word, unit.word);
+            const hardCap = weight >= target * 2 + 2;
+            if ((weight >= target || wouldOvershoot && weight >= target * 0.5) && (!glued || hardCap)) {
+              flush(false);
             }
-            return;
           }
 
-          buffer.push(tok);
-          unitCount += tok.isWordLike ? 1 : 0;
+          buffer.push(unit);
+          weight += weightOf(unit);
 
-          if (unitCount >= chunkSize) {
-            const next = tokens[i + 1];
-            if (next && !next.isWordLike && /^[，。！？；：、,.!?;:”）"'\]】》]+$/.test(next.text)) {
-              return;
+          const lastTok = unit.toks[unit.toks.length - 1];
+          if (!lastTok.isWordLike) {
+            const endText = lastTok.text;
+            if (heavyPunctRe.test(endText)) {
+              flush(false);
+            } else if (softPunctRe.test(endText) && weight >= Math.max(2, Math.round(target * 0.6))) {
+              flush(false);
             }
-            flush(false);
           }
         });
 
@@ -1965,8 +2109,14 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       state.chunks.forEach((chunk, idx) => {
         if (chunk.pIndex !== currentP) {
           currentP = chunk.pIndex;
-          pEl = document.createElement('p');
-          pEl.className = 'reader-paragraph';
+          if (chunk.headingLevel) {
+            const lvl = Math.min(chunk.headingLevel, 4);
+            pEl = document.createElement('h' + lvl);
+            pEl.className = 'reader-heading reader-heading-' + lvl;
+          } else {
+            pEl = document.createElement('p');
+            pEl.className = 'reader-paragraph';
+          }
           frag.appendChild(pEl);
         }
 
@@ -2206,8 +2356,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       const pos = getGlobalPos();
       const pct = pos.pct;
 
-      els.statWpm.textContent = state.wpm;
-      els.dockWpm.textContent = `${state.wpm} WPM`;
+      const effectiveWpm = getEffectiveWpm();
+      els.statWpm.textContent = effectiveWpm < state.wpm ? `${effectiveWpm}→${state.wpm}` : state.wpm;
+      els.dockWpm.textContent = `${effectiveWpm} WPM`;
       els.valWpm.textContent = state.wpm;
       els.rangeWpm.value = state.wpm;
       els.statProgress.textContent = `${pct}%`;
@@ -2260,9 +2411,20 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     // --- Playback Engine ---
+    function getEffectiveWpm() {
+      if (!state.isPlaying || !state.warmupSpeed || !state.playStartTime) {
+        return state.wpm;
+      }
+      const elapsed = Date.now() - state.playStartTime;
+      const WARMUP_MS = 20000;
+      if (elapsed >= WARMUP_MS) return state.wpm;
+      const progress = Math.max(0, Math.min(1, elapsed / WARMUP_MS));
+      return Math.max(80, Math.round(state.wpm * (0.6 + 0.4 * progress)));
+    }
+
     function getChunkDurationMs(chunk) {
-      // Base ms per unit (word or CJK char)
-      const msPerUnit = 60000 / state.wpm;
+      // Base ms per unit (word or CJK char), factoring in 20s warmup if enabled
+      const msPerUnit = 60000 / getEffectiveWpm();
       let duration = chunk.units * msPerUnit;
       // Ensure comfortable minimum display time
       duration = Math.max(120, duration);
@@ -2327,11 +2489,27 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       if (!state.autoRamp) return;
       state.rampTimerId = setInterval(() => {
         if (!state.isPlaying || !state.autoRamp) return;
+        // Wait until 20s warmup completes before auto-ramping target WPM
+        if (state.warmupSpeed && state.playStartTime && Date.now() - state.playStartTime < 20000) return;
         if (state.wpm < state.rampMax) {
           state.wpm = Math.min(state.rampMax, state.wpm + state.rampStep);
           updateStats();
         }
       }, 15000);
+    }
+
+    function scheduleImmersiveHide() {
+      clearTimeout(state.immersiveTimerId);
+      state.immersiveTimerId = setTimeout(() => {
+        if (state.isPlaying) {
+          document.body.classList.add('immersive-active');
+        }
+      }, 2000);
+    }
+
+    function exitImmersive() {
+      clearTimeout(state.immersiveTimerId);
+      document.body.classList.remove('immersive-active');
     }
 
     function play() {
@@ -2340,20 +2518,25 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         state.currentIndex = 0;
       }
       state.isPlaying = true;
+      state.playStartTime = Date.now();
       els.btnPlay.textContent = '⏸ 暂停阅读';
       els.rhythmBar.classList.toggle('visible', state.visualBeat);
       updateHighlight(true);
       scheduleNext();
       startRampTimer();
+      scheduleImmersiveHide();
     }
 
     function pause() {
       const wasPlaying = state.isPlaying;
       state.isPlaying = false;
+      state.playStartTime = 0;
       clearTimeout(state.timerId);
       clearInterval(state.rampTimerId);
+      exitImmersive();
       els.btnPlay.textContent = '▶ 继续阅读';
       els.rhythmBar.classList.remove('visible');
+      updateStats();
       if (wasPlaying) {
         saveCurrentBookProgress().then(() => {
           if (gdriveState.accessToken && els.chkAutoCloudSync.checked) {
@@ -2390,6 +2573,25 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       state.wpm = Number(e.target.value);
       updateStats();
       scheduleSaveProgress();
+    });
+
+    els.chkWarmup.addEventListener('change', async e => {
+      state.warmupSpeed = e.target.checked;
+      await kvStore.setItem('warmup_speed', state.warmupSpeed);
+      updateStats();
+    });
+
+    document.getElementById('immersivePauseBtn').addEventListener('click', e => {
+      e.stopPropagation();
+      pause();
+    });
+
+    document.addEventListener('click', e => {
+      if (!document.body.classList.contains('immersive-active')) return;
+      const sel = window.getSelection();
+      if (sel && sel.toString().trim().length > 0) return;
+      if (e.target.closest('#immersivePauseBtn')) return;
+      exitImmersive();
     });
 
     els.chkAutoRamp.addEventListener('change', e => {
@@ -2690,6 +2892,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           version: 2,
           updatedAt: Date.now(),
           lastBookId: state.currentBookId,
+          deletedBookIds: state.deletedBookIds,
           books: lightBooks
         });
 
@@ -2744,6 +2947,14 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           cloudData = await res.json();
         }
 
+        const cloudDeleted = cloudData.deletedBookIds || {};
+        for (const [delId, delAt] of Object.entries(cloudDeleted)) {
+          if (!state.deletedBookIds[delId] || delAt > state.deletedBookIds[delId]) {
+            state.deletedBookIds[delId] = delAt;
+          }
+        }
+        await kvStore.setItem('deleted_book_ids', state.deletedBookIds);
+
         const cloudBooks = Array.isArray(cloudData.books) ? cloudData.books : [];
         const mergedMap = new Map();
         state.books.forEach(b => mergedMap.set(b.id, b));
@@ -2767,6 +2978,16 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           if (forceCloud || !local || (cbMeta.updatedAt || 0) >= (local.updatedAt || 0)) {
             mergedMap.set(cbMeta.id, cbMeta);
             await dbSaveBookMeta(cbMeta);
+          }
+        }
+
+        // Remove any book that was deleted more recently than its last update
+        for (const [id, book] of mergedMap.entries()) {
+          const delAt = state.deletedBookIds[id];
+          if (delAt && delAt > (book.updatedAt || 0)) {
+            mergedMap.delete(id);
+            await dbDeleteBook(id);
+            if (state.currentBookId === id) state.currentBookId = null;
           }
         }
 
@@ -3300,10 +3521,21 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         const savedDyslexic = await kvStore.getItem('dyslexic_font');
         if (savedDyslexic !== null) state.dyslexicFont = Boolean(savedDyslexic);
 
+        const savedWarmup = await kvStore.getItem('warmup_speed');
+        if (savedWarmup !== null) {
+          state.warmupSpeed = Boolean(savedWarmup);
+          els.chkWarmup.checked = state.warmupSpeed;
+        }
+
         const savedClientId = (await kvStore.getItem('gdrive_client_id')) || DEFAULT_GDRIVE_CLIENT_ID;
         if (savedClientId) {
           gdriveState.clientId = savedClientId;
           els.gdriveClientIdInput.value = savedClientId;
+        }
+
+        const savedDeleted = await kvStore.getItem('deleted_book_ids');
+        if (savedDeleted && typeof savedDeleted === 'object') {
+          state.deletedBookIds = savedDeleted;
         }
 
         state.books = await dbGetAllBookMeta();
