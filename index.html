@@ -1636,6 +1636,17 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       const book = state.books.find(b => b.id === state.currentBookId);
       if (!book) return;
       const pos = getGlobalPos();
+      const bmLen = state.bookmarks.length;
+      const prevBmLen = Array.isArray(book.bookmarks) ? book.bookmarks.length : 0;
+      const changed =
+        book.currentPIndex !== pos.pIndex ||
+        book.currentChunkInP !== pos.chunkInP ||
+        book.chunkSize !== state.chunkSize ||
+        book.wpm !== state.wpm ||
+        bmLen !== prevBmLen;
+
+      if (!changed) return;
+
       book.currentPIndex = pos.pIndex;
       book.currentChunkInP = pos.chunkInP;
       book.currentIndex = state.currentIndex;
@@ -2307,16 +2318,19 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     function pause() {
+      const wasPlaying = state.isPlaying;
       state.isPlaying = false;
       clearTimeout(state.timerId);
       clearInterval(state.rampTimerId);
       els.btnPlay.textContent = '▶ 继续阅读';
       els.rhythmBar.classList.remove('visible');
-      saveCurrentBookProgress().then(() => {
-        if (gdriveState.accessToken && els.chkAutoCloudSync.checked) {
-          gdrivePush(true);
-        }
-      });
+      if (wasPlaying) {
+        saveCurrentBookProgress().then(() => {
+          if (gdriveState.accessToken && els.chkAutoCloudSync.checked) {
+            gdrivePush(true);
+          }
+        });
+      }
     }
 
     function togglePlay() {
@@ -2656,7 +2670,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }
     }
 
-    async function gdrivePull() {
+    async function gdrivePull(forceCloud = false) {
       if (!gdriveState.accessToken) {
         setSyncStatus('请先登录 Google 账号', true);
         return;
@@ -2712,7 +2726,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
             cbMeta.textLength = cbMeta.textLength || (local && local.textLength) || 0;
           }
 
-          if (!local || (cbMeta.updatedAt || 0) >= (local.updatedAt || 0)) {
+          if (forceCloud || !local || (cbMeta.updatedAt || 0) >= (local.updatedAt || 0)) {
             mergedMap.set(cbMeta.id, cbMeta);
             await dbSaveBookMeta(cbMeta);
           }
@@ -2780,7 +2794,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       tokenClient.requestAccessToken({ prompt: 'consent' });
     });
     document.getElementById('btnGdrivePush').addEventListener('click', () => gdrivePush(false));
-    document.getElementById('btnGdrivePull').addEventListener('click', () => gdrivePull());
+    document.getElementById('btnGdrivePull').addEventListener('click', () => gdrivePull(true));
 
     // Bookmark functions & events
     function getBookmarkSnippet(idx) {
