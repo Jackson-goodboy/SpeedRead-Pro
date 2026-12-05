@@ -3615,39 +3615,38 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     // EPUB import: NO container.xml / OPF / spine dependency at all.
-    // Just unzip, loop over every file in the archive, and read every .html/.xhtml chapter.
-    async function parseEpubFile(arrayBuffer, onStatus) {
-      if (typeof JSZip === 'undefined') {
-        throw new Error('EPUB 解析库未加载，请检查网络连接后刷新页面重试。');
-      }
-      onStatus('正在解压压缩包...');
-      const zip = await JSZip.loadAsync(arrayBuffer);
-      const parser = new DOMParser();
+    // Unzip, loop over every file in the archive, read every text-like chapter file.
+    const EPUB_SKIP_NAMES = new Set(['container.xml', 'content.opf', 'toc.ncx', 'mimetype']);
 
-      // 1) Walk every path in the archive; keep .html / .xhtml files that are not directories / nav files
-      const chapterPaths = [];
-      for (const path in zip.files) {
-        const entry = zip.files[path];
-        if (!entry || entry.dir) continue;
-        if (/(^|\/)__MACOSX\//i.test(path)) continue;
-        if (!/\.(xhtml|html)$/i.test(path)) continue;
-        const base = path.split('/').pop().toLowerCase();
-        if (/^(toc|nav)[^/]*\.(xhtml|html)$/.test(base)) continue;
-        chapterPaths.push(path);
-      }
-      // Natural order by path so chapter2 comes before chapter10
-      chapterPaths.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    function decodeHtmlEntities(s) {
+      const named = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", ldquo: '\u201c', rdquo: '\u201d', lsquo: '\u2018', rsquo: '\u2019', hellip: '\u2026', mdash: '\u2014', ndash: '\u2013' };
+      return s
+        .replace(/&#x([0-9a-f]+);/gi, (m, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch (e) { return ' '; } })
+        .replace(/&#(\d+);/g, (m, d) => { try { return String.fromCodePoint(parseInt(d, 10)); } catch (e) { return ' '; } })
+        .replace(/&([a-z]+);/gi, (m, n) => (named[n.toLowerCase()] !== undefined ? named[n.toLowerCase()] : m));
+    }
 
-      if (chapterPaths.length === 0) {
-        throw new Error('压缩包内没有找到 .html / .xhtml 章节文件，可能不是文字版 EPUB。');
-      }
+    // Regex fallback: strip every tag, keep paragraph breaks, decode common entities
+    function stripTagsToText(rawText) {
+      const cleaned = rawText
+        .replace(/<\?xml[\s\S]*?\?>/gi, ' ')
+        .replace(/<!--[\s\S]*?-->/g, ' ')
+        .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+        .replace(/<head[\s\S]*?<\/head>/gi, ' ')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(p|div|h[1-6]|li|tr|blockquote|section|article|pre)>/gi, '\n\n')
+        .replace(/<[^>]+>/g, ' ');
+      return decodeHtmlEntities(cleaned)
+        .split('\n')
+        .map(s => s.replace(/[ \t\u00a0]+/g, ' ').trim())
+        .filter(Boolean)
+        .join('\n\n');
+    }
 
-      // 2) Read each chapter as text and pull plain text out of <body>
-      const chapters = [];
-      for (let i = 0; i < chapterPaths.length; i++) {
-        onStatus(`正在提取第 ${i + 1} / ${chapterPaths.length} 章...`);
-        const html = await zip.files[chapterPaths[i]].async('text');
-        const doc = parser.parseFromString(html, 'text/html');
+    function extractChapterText(rawText, parser) {
+      // Preferred: DOM based, keeps headings as "## Title"
+      try {
+        const doc = parser.parseFromString(rawText, 'text/html');
         doc.querySelectorAll('script, style, nav').forEach(el => el.remove());
 
         const NL = '\u0001';
@@ -3663,18 +3662,65 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
             blocks.push(isHeading && li === 0 && !/^#/.test(ln) ? `## ${ln}` : ln);
           });
         });
+        if (blocks.length > 0) return blocks.join('\n\n');
 
-        if (blocks.length > 0) {
-          chapters.push(blocks.join('\n\n'));
-        } else if (doc.body) {
+        if (doc.body) {
           doc.body.querySelectorAll('div, tr, section, article').forEach(el => el.append(NL));
           const fallback = doc.body.textContent.replace(/\s+/g, ' ').split(NL).map(s => s.trim()).filter(Boolean).join('\n');
-          if (fallback) chapters.push(fallback);
+          if (fallback) return fallback;
         }
+      } catch (e) {
+        // fall through to regex stripping
+      }
+      // Last resort: regex strip, so any archive that contains text still yields text
+      return stripTagsToText(rawText);
+    }
+
+    async function parseEpubFile(arrayBuffer, onStatus) {
+      if (typeof JSZip === 'undefined') {
+        throw new Error('EPUB \u89e3\u6790\u5e93\u672a\u52a0\u8f7d\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u8fde\u63a5\u540e\u5237\u65b0\u9875\u9762\u91cd\u8bd5\u3002');
+      }
+      onStatus('\u6b63\u5728\u89e3\u538b\u538b\u7f29\u5305...');
+      const zip = await JSZip.loadAsync(arrayBuffer);
+      const parser = new DOMParser();
+      const allNames = Object.keys(zip.files);
+      const debugList = () => `\uff08\u538b\u7f29\u5305\u5185\u5171 ${allNames.length} \u4e2a\u6587\u4ef6\uff0c\u524d 10 \u4e2a\uff1a${allNames.slice(0, 10).join(', ')}\uff09`;
+
+      // 1) Walk every path in the archive; case-insensitive extension match
+      const chapterPaths = [];
+      for (const path in zip.files) {
+        const entry = zip.files[path];
+        if (!entry || entry.dir) continue;
+        const lower = path.toLowerCase();
+        if (/(^|\/)__macosx\//.test(lower)) continue;
+        if (/(^|\/)meta-inf\//.test(lower)) continue;
+        const base = lower.split('/').pop();
+        if (EPUB_SKIP_NAMES.has(base)) continue;
+        if (!/\.(xhtml|html|htm|xml)$/.test(lower)) continue;
+        if (/^(toc|nav)[^/]*\.(xhtml|html|htm|xml)$/.test(base)) continue;
+        chapterPaths.push(path);
+      }
+      chapterPaths.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase(), undefined, { numeric: true, sensitivity: 'base' }));
+
+      if (chapterPaths.length === 0) {
+        throw new Error('\u538b\u7f29\u5305\u5185\u6ca1\u6709\u627e\u5230\u53ef\u8bfb\u53d6\u7684\u7ae0\u8282\u6587\u4ef6 ' + debugList());
+      }
+
+      // 2) Read each file as text and extract plain text
+      const chapters = [];
+      for (let i = 0; i < chapterPaths.length; i++) {
+        onStatus(`\u6b63\u5728\u63d0\u53d6\u7b2c ${i + 1} / ${chapterPaths.length} \u4e2a\u6587\u4ef6...`);
+        const rawText = await zip.files[chapterPaths[i]].async('text');
+        const chapterText = extractChapterText(rawText, parser);
+        if (chapterText && chapterText.trim()) chapters.push(chapterText.trim());
       }
 
       // 3) Merge everything into one long string
-      return chapters.join('\n\n');
+      const merged = chapters.join('\n\n');
+      if (!merged.trim()) {
+        throw new Error('\u7ae0\u8282\u6587\u4ef6\u4e2d\u6ca1\u6709\u63d0\u53d6\u5230\u6587\u5b57 ' + debugList());
+      }
+      return merged;
     }
 
     els.fileInput.addEventListener('change', async e => {
