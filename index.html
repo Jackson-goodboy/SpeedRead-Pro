@@ -22,6 +22,7 @@
       font-display: swap;
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -1341,8 +1342,8 @@
       <textarea id="textInput" placeholder="在这里粘贴任何中文或英文文章、书籍章节..."></textarea>
       <div class="modal-footer">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <input type="file" id="fileInput" accept=".txt,.md,.epub,.zip,.epub.zip" style="display:none" />
-          <button id="btnUploadFile">导入 TXT / MD / EPUB</button>
+          <input type="file" id="fileInput" accept=".txt,.md,.pdf,.epub,.zip,.epub.zip" style="display:none" />
+          <button id="btnUploadFile">导入 TXT / MD / PDF / EPUB</button>
           <span id="importStatus" style="font-size:12px; color:var(--accent);"></span>
         </div>
         <div style="display:flex; gap:8px;">
@@ -3579,12 +3580,67 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
     document.getElementById('btnUploadFile').addEventListener('click', () => els.fileInput.click());
 
+    async function parsePdfFile(file, onStatus) {
+      if (typeof pdfjsLib === 'undefined') {
+        throw new Error('PDF 解析库未加载，请检查网络连接后刷新页面重试。');
+      }
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const pages = [];
+
+      for (let i = 1; i <= pdf.numPages; i++) {
+        onStatus(`正在解析 PDF 第 ${i} / ${pdf.numPages} 页...`);
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        let lastY = null;
+        let pageText = '';
+
+        for (const item of content.items) {
+          if (!('str' in item)) continue;
+          const y = item.transform ? item.transform[5] : null;
+          if (lastY !== null && y !== null && Math.abs(y - lastY) > 14) {
+            pageText += '\n';
+          } else if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+            pageText += isCJK(item.str) ? '' : ' ';
+          }
+          pageText += item.str;
+          if (y !== null) lastY = y;
+        }
+        const cleaned = pageText.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        if (cleaned) pages.push(cleaned);
+      }
+      return pages.join('\n\n');
+    }
+
     els.fileInput.addEventListener('change', async e => {
       const file = e.target.files[0];
       if (!file) return;
       const statusEl = document.getElementById('importStatus');
       const setStatus = msg => { statusEl.textContent = msg; };
       const lower = file.name.toLowerCase();
+
+      if (lower.endsWith('.pdf')) {
+        try {
+          const extracted = await parsePdfFile(file, setStatus);
+          if (!extracted.trim()) {
+            setStatus('未提取到文字内容（可能是纯图片扫描版 PDF）');
+          } else {
+            els.textInput.value = extracted;
+            if (!els.bookTitleInput.value.trim()) {
+              els.bookTitleInput.value = file.name.replace(/\.pdf$/i, '');
+            }
+            setStatus(`已提取正文内容：${file.name}`);
+          }
+        } catch (err) {
+          setStatus(`PDF 导入失败：${err.message}`);
+        } finally {
+          e.target.value = '';
+        }
+        return;
+      }
 
       if (/\.(epub|epub\.zip|zip)$/.test(lower)) {
         try {
