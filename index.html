@@ -22,6 +22,7 @@
       font-display: swap;
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
@@ -1340,8 +1341,8 @@
       <textarea id="textInput" placeholder="在这里粘贴任何中文或英文文章、书籍章节..."></textarea>
       <div class="modal-footer">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <input type="file" id="fileInput" accept=".txt,.md,.epub,.pdf,.zip" style="display:none" />
-          <button id="btnUploadFile">导入 TXT / MD 文件</button>
+          <input type="file" id="fileInput" accept=".txt,.md,.epub,.zip,.epub.zip" style="display:none" />
+          <button id="btnUploadFile">导入 TXT / MD / EPUB</button>
           <span id="importStatus" style="font-size:12px; color:var(--accent);"></span>
         </div>
         <div style="display:flex; gap:8px;">
@@ -3578,16 +3579,69 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
     document.getElementById('btnUploadFile').addEventListener('click', () => els.fileInput.click());
 
-    els.fileInput.addEventListener('change', e => {
+    els.fileInput.addEventListener('change', async e => {
       const file = e.target.files[0];
       if (!file) return;
       const statusEl = document.getElementById('importStatus');
       const setStatus = msg => { statusEl.textContent = msg; };
       const lower = file.name.toLowerCase();
 
-      if (/\.(epub|epub\.zip|pdf|mobi|azw3|zip)$/.test(lower)) {
-        setStatus('建议复制正文粘贴导入以获得最佳体验');
-        e.target.value = '';
+      if (/\.(epub|epub\.zip|zip)$/.test(lower)) {
+        try {
+          if (typeof JSZip === 'undefined') {
+            setStatus('EPUB 解析库尚未加载，请检查网络后刷新页面');
+            e.target.value = '';
+            return;
+          }
+          setStatus('正在解压 EPUB...');
+          const zip = await JSZip.loadAsync(file);
+          const parser = new DOMParser();
+          const paths = Object.keys(zip.files)
+            .filter(p => {
+              const entry = zip.files[p];
+              if (!entry || entry.dir) return false;
+              const lp = p.toLowerCase();
+              if (/(^|\/)__macosx\//.test(lp)) return false;
+              if (!/\.(xhtml|html|htm)$/.test(lp)) return false;
+              const base = lp.split('/').pop();
+              if (/^(toc|nav)[^/]*\.(xhtml|html|htm)$/.test(base)) return false;
+              return true;
+            })
+            .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase(), undefined, { numeric: true, sensitivity: 'base' }));
+
+          if (paths.length === 0) {
+            setStatus('未在压缩包内找到 .xhtml / .html 章节文件');
+            e.target.value = '';
+            return;
+          }
+
+          const chapters = [];
+          for (let i = 0; i < paths.length; i++) {
+            setStatus(`正在提取第 ${i + 1} / ${paths.length} 章...`);
+            const html = await zip.files[paths[i]].async('text');
+            const doc = parser.parseFromString(html, 'text/html');
+            doc.querySelectorAll('script, style, nav').forEach(el => el.remove());
+            const text = (doc.body ? (doc.body.innerText || doc.body.textContent) : '').trim();
+            if (text) chapters.push(text);
+          }
+
+          const merged = chapters.join('\n\n');
+          if (!merged.trim()) {
+            setStatus('未能从该电子书中提取到文字内容');
+            e.target.value = '';
+            return;
+          }
+
+          els.textInput.value = merged;
+          if (!els.bookTitleInput.value.trim()) {
+            els.bookTitleInput.value = file.name.replace(/\.(epub\.zip|epub|zip)$/i, '');
+          }
+          setStatus(`已提取正文内容：${file.name}`);
+        } catch (err) {
+          setStatus(`导入失败：${err.message}`);
+        } finally {
+          e.target.value = '';
+        }
         return;
       }
 
@@ -3605,7 +3659,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         }
         setStatus(`已导入文本：${file.name}`);
       };
-      reader.onerror = () => setStatus('读取文件失败，建议复制正文粘贴导入');
+      reader.onerror = () => setStatus('读取文件失败');
       reader.readAsText(file);
       e.target.value = '';
     });
