@@ -1342,7 +1342,7 @@
       <textarea id="textInput" placeholder="在这里粘贴任何中文或英文文章、书籍章节..."></textarea>
       <div class="modal-footer">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <input type="file" id="fileInput" accept=".txt,.md,.pdf,.epub" style="display:none" />
+          <input type="file" id="fileInput" accept=".txt,.md,.pdf,.epub,.zip,.epub.zip" style="display:none" />
           <button id="btnUploadFile">导入 TXT / MD / PDF / EPUB</button>
           <span id="importStatus" style="font-size:12px; color:var(--accent);"></span>
         </div>
@@ -3694,17 +3694,23 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       if (!file) return;
       const statusEl = document.getElementById('importStatus');
       const setStatus = msg => { statusEl.textContent = msg; };
-      const ext = file.name.split('.').pop().toLowerCase();
+      const lowerName = file.name.toLowerCase();
 
       try {
         let extracted = '';
-        if (ext === 'pdf') {
+        if (lowerName.endsWith('.pdf')) {
           extracted = await parsePdfFile(file, setStatus);
-        } else if (ext === 'epub') {
+        } else if (lowerName.endsWith('.epub') || lowerName.endsWith('.epub.zip') || lowerName.endsWith('.zip')) {
           extracted = await parseEpubFile(file, setStatus);
         } else {
-          setStatus('正在读取文本...');
-          extracted = await file.text();
+          // Guard against binary PK/zip files renamed without .epub extension
+          const headBytes = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+          if (headBytes[0] === 0x50 && headBytes[1] === 0x4b) {
+            extracted = await parseEpubFile(file, setStatus);
+          } else {
+            setStatus('正在读取文本...');
+            extracted = await file.text();
+          }
         }
 
         if (!extracted.trim()) {
@@ -3712,7 +3718,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         } else {
           els.textInput.value = extracted;
           if (!els.bookTitleInput.value.trim()) {
-            els.bookTitleInput.value = file.name.replace(/\.[^.]+$/, '');
+            els.bookTitleInput.value = file.name.replace(/\.(epub\.zip|epub|pdf|txt|md|zip)$/i, '');
           }
           setStatus(`已成功导入：${file.name}`);
         }
