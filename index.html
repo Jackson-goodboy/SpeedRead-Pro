@@ -22,8 +22,6 @@
       font-display: swap;
     }
   </style>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
@@ -1335,15 +1333,15 @@
   <div class="modal-backdrop" id="inputModal">
     <div class="modal">
       <div class="modal-header">
-        <h3>粘贴或导入书籍 / 文本 <small style="font-weight:400; font-size:11px; color:var(--text-muted);">导入引擎 v3 · 无 container.xml</small></h3>
+        <h3>粘贴或导入书籍 / 文本</h3>
         <button id="btnCloseModal">关闭</button>
       </div>
       <input type="text" id="bookTitleInput" placeholder="书名 / 文章标题（留空则自动命名）" style="width:100%; padding:9px 12px; border-radius:9px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:14px;" />
       <textarea id="textInput" placeholder="在这里粘贴任何中文或英文文章、书籍章节..."></textarea>
       <div class="modal-footer">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <input type="file" id="fileInput" accept=".txt,.md,.pdf,.epub,.zip,.epub.zip" style="display:none" />
-          <button id="btnUploadFile">导入 TXT / MD / PDF / EPUB</button>
+          <input type="file" id="fileInput" accept=".txt,.md,.epub,.pdf,.zip" style="display:none" />
+          <button id="btnUploadFile">导入 TXT / MD 文件</button>
           <span id="importStatus" style="font-size:12px; color:var(--accent);"></span>
         </div>
         <div style="display:flex; gap:8px;">
@@ -3580,237 +3578,36 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
     document.getElementById('btnUploadFile').addEventListener('click', () => els.fileInput.click());
 
-    async function parsePdfFile(arrayBuffer, onStatus) {
-      if (typeof pdfjsLib === 'undefined') {
-        throw new Error('PDF 解析库未加载，请检查网络连接后刷新页面重试。');
-      }
-      pdfjsLib.GlobalWorkerOptions.workerSrc =
-        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      const pages = [];
-
-      for (let i = 1; i <= pdf.numPages; i++) {
-        onStatus(`正在解析 PDF 第 ${i} / ${pdf.numPages} 页...`);
-        const page = await pdf.getPage(i);
-        const content = await page.getTextContent();
-        let lastY = null;
-        let pageText = '';
-
-        for (const item of content.items) {
-          if (!('str' in item)) continue;
-          const y = item.transform ? item.transform[5] : null;
-          if (lastY !== null && y !== null && Math.abs(y - lastY) > 14) {
-            pageText += '\n';
-          } else if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
-            pageText += isCJK(item.str) ? '' : ' ';
-          }
-          pageText += item.str;
-          if (y !== null) lastY = y;
-        }
-        const cleaned = pageText.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-        if (cleaned) pages.push(cleaned);
-      }
-      return pages.join('\n\n');
-    }
-
-    // EPUB import: NO container.xml / OPF / spine dependency at all.
-    // Unzip, loop over every file in the archive, read every text-like chapter file.
-    const EPUB_SKIP_NAMES = new Set(['container.xml', 'content.opf', 'toc.ncx', 'mimetype']);
-
-    function decodeHtmlEntities(s) {
-      const named = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", ldquo: '\u201c', rdquo: '\u201d', lsquo: '\u2018', rsquo: '\u2019', hellip: '\u2026', mdash: '\u2014', ndash: '\u2013' };
-      return s
-        .replace(/&#x([0-9a-f]+);/gi, (m, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch (e) { return ' '; } })
-        .replace(/&#(\d+);/g, (m, d) => { try { return String.fromCodePoint(parseInt(d, 10)); } catch (e) { return ' '; } })
-        .replace(/&([a-z]+);/gi, (m, n) => (named[n.toLowerCase()] !== undefined ? named[n.toLowerCase()] : m));
-    }
-
-    // Regex fallback: strip every tag, keep paragraph breaks, decode common entities
-    function stripTagsToText(rawText) {
-      const cleaned = rawText
-        .replace(/<\?xml[\s\S]*?\?>/gi, ' ')
-        .replace(/<!--[\s\S]*?-->/g, ' ')
-        .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
-        .replace(/<head[\s\S]*?<\/head>/gi, ' ')
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<\/(p|div|h[1-6]|li|tr|blockquote|section|article|pre)>/gi, '\n\n')
-        .replace(/<[^>]+>/g, ' ');
-      return decodeHtmlEntities(cleaned)
-        .split('\n')
-        .map(s => s.replace(/[ \t\u00a0]+/g, ' ').trim())
-        .filter(Boolean)
-        .join('\n\n');
-    }
-
-    function extractChapterText(rawText, parser) {
-      // Preferred: DOM based, keeps headings as "## Title"
-      try {
-        const doc = parser.parseFromString(rawText, 'text/html');
-        doc.querySelectorAll('script, style, nav').forEach(el => el.remove());
-
-        const NL = '\u0001';
-        doc.querySelectorAll('br').forEach(br => br.replaceWith(NL));
-
-        const BLOCK_SEL = 'h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, dd, dt, figcaption';
-        const blocks = [];
-        doc.querySelectorAll(BLOCK_SEL).forEach(el => {
-          if (el.querySelector(BLOCK_SEL)) return;
-          const lines = el.textContent.replace(/\s+/g, ' ').split(NL).map(s => s.trim()).filter(Boolean);
-          const isHeading = /^H[1-4]$/.test(el.tagName);
-          lines.forEach((ln, li) => {
-            blocks.push(isHeading && li === 0 && !/^#/.test(ln) ? `## ${ln}` : ln);
-          });
-        });
-        if (blocks.length > 0) return blocks.join('\n\n');
-
-        if (doc.body) {
-          doc.body.querySelectorAll('div, tr, section, article').forEach(el => el.append(NL));
-          const fallback = doc.body.textContent.replace(/\s+/g, ' ').split(NL).map(s => s.trim()).filter(Boolean).join('\n');
-          if (fallback) return fallback;
-        }
-      } catch (e) {
-        // fall through to regex stripping
-      }
-      // Last resort: regex strip, so any archive that contains text still yields text
-      return stripTagsToText(rawText);
-    }
-
-    async function parseEpubFile(arrayBuffer, onStatus) {
-      if (typeof JSZip === 'undefined') {
-        throw new Error('EPUB \u89e3\u6790\u5e93\u672a\u52a0\u8f7d\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u8fde\u63a5\u540e\u5237\u65b0\u9875\u9762\u91cd\u8bd5\u3002');
-      }
-      onStatus('\u6b63\u5728\u89e3\u538b\u538b\u7f29\u5305...');
-      const zip = await JSZip.loadAsync(arrayBuffer);
-      const parser = new DOMParser();
-      const allNames = Object.keys(zip.files);
-      const debugList = () => `\uff08\u538b\u7f29\u5305\u5185\u5171 ${allNames.length} \u4e2a\u6587\u4ef6\uff0c\u524d 10 \u4e2a\uff1a${allNames.slice(0, 10).join(', ')}\uff09`;
-
-      // 1) Walk every path in the archive; case-insensitive extension match
-      const chapterPaths = [];
-      for (const path in zip.files) {
-        const entry = zip.files[path];
-        if (!entry || entry.dir) continue;
-        const lower = path.toLowerCase();
-        if (/(^|\/)__macosx\//.test(lower)) continue;
-        if (/(^|\/)meta-inf\//.test(lower)) continue;
-        const base = lower.split('/').pop();
-        if (EPUB_SKIP_NAMES.has(base)) continue;
-        if (!/\.(xhtml|html|htm|xml)$/.test(lower)) continue;
-        if (/^(toc|nav)[^/]*\.(xhtml|html|htm|xml)$/.test(base)) continue;
-        chapterPaths.push(path);
-      }
-      chapterPaths.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase(), undefined, { numeric: true, sensitivity: 'base' }));
-
-      if (chapterPaths.length === 0) {
-        onStatus('正在使用终极兜底模式扫描压缩包内所有文本...');
-        const fallbackText = await extractTextFromZip(arrayBuffer);
-        if (fallbackText && fallbackText.trim()) return fallbackText;
-        throw new Error('\u538b\u7f29\u5305\u5185\u6ca1\u6709\u627e\u5230\u53ef\u8bfb\u53d6\u7684\u7ae0\u8282\u6587\u4ef6 ' + debugList());
-      }
-
-      // 2) Read each file as text and extract plain text
-      const chapters = [];
-      for (let i = 0; i < chapterPaths.length; i++) {
-        onStatus(`\u6b63\u5728\u63d0\u53d6\u7b2c ${i + 1} / ${chapterPaths.length} \u4e2a\u6587\u4ef6...`);
-        const rawText = await zip.files[chapterPaths[i]].async('text');
-        const chapterText = extractChapterText(rawText, parser);
-        if (chapterText && chapterText.trim()) chapters.push(chapterText.trim());
-      }
-
-      // 3) Merge everything into one long string
-      const merged = chapters.join('\n\n');
-      if (!merged.trim()) {
-        onStatus('正在使用终极兜底模式扫描压缩包内所有文本...');
-        const fallbackText = await extractTextFromZip(arrayBuffer);
-        if (fallbackText && fallbackText.trim()) return fallbackText;
-        throw new Error('\u7ae0\u8282\u6587\u4ef6\u4e2d\u6ca1\u6709\u63d0\u53d6\u5230\u6587\u5b57 ' + debugList());
-      }
-      return merged;
-    }
-
-    // 终极兜底 EPUB / ZIP 文本提取逻辑
-    async function extractTextFromZip(arrayBuffer) {
-      const zip = new JSZip();
-      const contents = await zip.loadAsync(arrayBuffer);
-      const allText = [];
-
-      for (const filename of Object.keys(contents.files)) {
-        const file = contents.files[filename];
-        if (file.dir) continue;
-
-        const lower = filename.toLowerCase();
-        if (lower.match(/\.(png|jpg|jpeg|gif|svg|css|woff|woff2|ttf|otf|opf|ncx|xml|json)$/)) {
-          if (!lower.endsWith('.xhtml') && !lower.endsWith('.html') && !lower.endsWith('.htm')) {
-            continue;
-          }
-        }
-
-        try {
-          const htmlContent = await file.async('text');
-          const parser = new DOMParser();
-          const doc = parser.parseFromString(htmlContent, 'text/html');
-          let text = doc.body ? doc.body.textContent : '';
-
-          if (!text.trim()) {
-            text = htmlContent.replace(/<[^>]+>/g, ' ');
-          }
-
-          if (text.trim().length > 50) {
-            allText.push(`### [文件: ${filename}]\n` + text.trim());
-          }
-        } catch (e) {
-          console.log('跳过无法解析的文件:', filename);
-        }
-      }
-
-      return allText.join('\n\n');
-    }
-
-    els.fileInput.addEventListener('change', async e => {
+    els.fileInput.addEventListener('change', e => {
       const file = e.target.files[0];
       if (!file) return;
       const statusEl = document.getElementById('importStatus');
       const setStatus = msg => { statusEl.textContent = msg; };
+      const lower = file.name.toLowerCase();
 
-      try {
-        const buffer = await file.arrayBuffer();
-        const bytes = new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength));
-        const isPK = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
-        const isPDF = bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
-
-        let extracted = '';
-        if (isPK) {
-          extracted = await parseEpubFile(buffer, setStatus);
-          if (!extracted.trim()) {
-            setStatus('未从该 EPUB 压缩包中提取到正文内容');
-            return;
-          }
-        } else if (isPDF) {
-          extracted = await parsePdfFile(buffer, setStatus);
-          if (!extracted.trim()) {
-            setStatus('未提取到文字内容（可能是纯图片扫描版 PDF）');
-            return;
-          }
-        } else {
-          setStatus('正在读取文本...');
-          extracted = new TextDecoder('utf-8').decode(buffer);
-          if (!extracted.trim()) {
-            setStatus('文件内容为空或无法识别为纯文本');
-            return;
-          }
-        }
-
-        els.textInput.value = extracted;
-        if (!els.bookTitleInput.value.trim()) {
-          els.bookTitleInput.value = file.name.replace(/\.(epub\.zip|epub|pdf|txt|md|zip)$/i, '');
-        }
-        setStatus(`已提取正文内容：${file.name}`);
-      } catch (err) {
-        setStatus(`导入失败：${err.message}`);
-      } finally {
+      if (/\.(epub|epub\.zip|pdf|mobi|azw3|zip)$/.test(lower)) {
+        setStatus('建议复制正文粘贴导入以获得最佳体验');
         e.target.value = '';
+        return;
       }
+
+      setStatus('正在读取文本...');
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const content = String(ev.target.result || '');
+        if (!content.trim()) {
+          setStatus('文件内容为空');
+          return;
+        }
+        els.textInput.value = content;
+        if (!els.bookTitleInput.value.trim()) {
+          els.bookTitleInput.value = file.name.replace(/\.[^.]+$/, '');
+        }
+        setStatus(`已导入文本：${file.name}`);
+      };
+      reader.onerror = () => setStatus('读取文件失败，建议复制正文粘贴导入');
+      reader.readAsText(file);
+      e.target.value = '';
     });
 
     // Keyboard shortcuts
