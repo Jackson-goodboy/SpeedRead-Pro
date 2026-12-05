@@ -3580,14 +3580,13 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
     document.getElementById('btnUploadFile').addEventListener('click', () => els.fileInput.click());
 
-    async function parsePdfFile(file, onStatus) {
+    async function parsePdfFile(arrayBuffer, onStatus) {
       if (typeof pdfjsLib === 'undefined') {
         throw new Error('PDF 解析库未加载，请检查网络连接后刷新页面重试。');
       }
       pdfjsLib.GlobalWorkerOptions.workerSrc =
         'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-      const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       const pages = [];
 
@@ -3615,57 +3614,44 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       return pages.join('\n\n');
     }
 
-    async function parseEpubFile(file, onStatus) {
+    async function parseEpubFile(arrayBuffer, onStatus) {
       if (typeof JSZip === 'undefined') {
         throw new Error('EPUB 解析库未加载，请检查网络连接后刷新页面重试。');
       }
       onStatus('正在解压 EPUB...');
-      const arrayBuffer = await file.arrayBuffer();
       const zip = await JSZip.loadAsync(arrayBuffer);
-
-      const containerXmlFile = zip.file('META-INF/container.xml');
-      if (!containerXmlFile) throw new Error('无效的 EPUB 文件（缺少 container.xml）。');
-      const containerXml = await containerXmlFile.async('text');
       const parser = new DOMParser();
-      const containerDoc = parser.parseFromString(containerXml, 'application/xml');
-      const rootfileEl = containerDoc.querySelector('rootfile');
-      const opfPath = rootfileEl ? rootfileEl.getAttribute('full-path') : null;
-      if (!opfPath) throw new Error('无法定位 EPUB 目录文件（OPF）。');
 
-      const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
-      const opfFile = zip.file(opfPath);
-      if (!opfFile) throw new Error('无法读取 EPUB 目录文件。');
-      const opfXml = await opfFile.async('text');
-      const opfDoc = parser.parseFromString(opfXml, 'application/xml');
+      // Bypass container.xml: scan all .xhtml / .html files directly (handles nested folders)
+      const chapterPaths = Object.keys(zip.files)
+        .filter(p => {
+          const entry = zip.files[p];
+          if (!entry || entry.dir) return false;
+          if (/^__MACOSX\/|\/__MACOSX\//i.test(p)) return false;
+          if (!/\.(xhtml|html|htm)$/i.test(p)) return false;
+          const base = p.split('/').pop().toLowerCase();
+          if (/^(toc|nav)\.(xhtml|html|htm)$/i.test(base)) return false;
+          return true;
+        })
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
 
-      const manifest = {};
-      opfDoc.querySelectorAll('manifest > item').forEach(item => {
-        manifest[item.getAttribute('id')] = item.getAttribute('href');
-      });
-
-      const spineIds = Array.from(opfDoc.querySelectorAll('spine > itemref'))
-        .map(ref => ref.getAttribute('idref'))
-        .filter(Boolean);
+      if (chapterPaths.length === 0) {
+        throw new Error('压缩包内未找到有效的 .xhtml / .html 章节文件。');
+      }
 
       const chapters = [];
-      for (let i = 0; i < spineIds.length; i++) {
-        onStatus(`正在解析 EPUB 第 ${i + 1} / ${spineIds.length} 章...`);
-        const href = manifest[spineIds[i]];
-        if (!href) continue;
-        const cleanHref = decodeURIComponent(href.split('#')[0]);
-        const fullPath = opfDir + cleanHref;
-        const chapterFile = zip.file(fullPath) || zip.file(cleanHref);
+      for (let i = 0; i < chapterPaths.length; i++) {
+        onStatus(`正在解析 EPUB 第 ${i + 1} / ${chapterPaths.length} 章...`);
+        const chapterFile = zip.file(chapterPaths[i]);
         if (!chapterFile) continue;
 
         const html = await chapterFile.async('text');
         const doc = parser.parseFromString(html, 'text/html');
         doc.querySelectorAll('script, style, nav').forEach(el => el.remove());
 
-        // Keep original line breaks: <br> becomes a real newline marker
         const NL = '\u0001';
         doc.querySelectorAll('br').forEach(br => br.replaceWith(NL));
 
-        // Only leaf blocks (no duplicated li/blockquote + p text)
         const BLOCK_SEL = 'h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, dd, dt, figcaption';
         const blocks = [];
         doc.querySelectorAll(BLOCK_SEL).forEach(el => {
@@ -3680,7 +3666,6 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         if (blocks.length > 0) {
           chapters.push(blocks.join('\n\n'));
         } else if (doc.body) {
-          // No standard blocks: keep line structure of div/tr based pages
           doc.body.querySelectorAll('div, tr, section, article').forEach(el => el.append(NL));
           const fallback = doc.body.textContent.replace(/\s+/g, ' ').split(NL).map(s => s.trim()).filter(Boolean).join('\n');
           if (fallback) chapters.push(fallback);
@@ -3694,34 +3679,40 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       if (!file) return;
       const statusEl = document.getElementById('importStatus');
       const setStatus = msg => { statusEl.textContent = msg; };
-      const lowerName = file.name.toLowerCase();
 
       try {
+        const buffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength));
+        const isPK = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+        const isPDF = bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+
         let extracted = '';
-        if (lowerName.endsWith('.pdf')) {
-          extracted = await parsePdfFile(file, setStatus);
-        } else if (lowerName.endsWith('.epub') || lowerName.endsWith('.epub.zip') || lowerName.endsWith('.zip')) {
-          extracted = await parseEpubFile(file, setStatus);
+        if (isPK) {
+          extracted = await parseEpubFile(buffer, setStatus);
+          if (!extracted.trim()) {
+            setStatus('未从该 EPUB 压缩包中提取到正文内容');
+            return;
+          }
+        } else if (isPDF) {
+          extracted = await parsePdfFile(buffer, setStatus);
+          if (!extracted.trim()) {
+            setStatus('未提取到文字内容（可能是纯图片扫描版 PDF）');
+            return;
+          }
         } else {
-          // Guard against binary PK/zip files renamed without .epub extension
-          const headBytes = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-          if (headBytes[0] === 0x50 && headBytes[1] === 0x4b) {
-            extracted = await parseEpubFile(file, setStatus);
-          } else {
-            setStatus('正在读取文本...');
-            extracted = await file.text();
+          setStatus('正在读取文本...');
+          extracted = new TextDecoder('utf-8').decode(buffer);
+          if (!extracted.trim()) {
+            setStatus('文件内容为空或无法识别为纯文本');
+            return;
           }
         }
 
-        if (!extracted.trim()) {
-          setStatus('未提取到文字内容（可能是纯图片扫描版 PDF 或无法解析的格式）');
-        } else {
-          els.textInput.value = extracted;
-          if (!els.bookTitleInput.value.trim()) {
-            els.bookTitleInput.value = file.name.replace(/\.(epub\.zip|epub|pdf|txt|md|zip)$/i, '');
-          }
-          setStatus(`已提取正文内容：${file.name}`);
+        els.textInput.value = extracted;
+        if (!els.bookTitleInput.value.trim()) {
+          els.bookTitleInput.value = file.name.replace(/\.(epub\.zip|epub|pdf|txt|md|zip)$/i, '');
         }
+        setStatus(`已提取正文内容：${file.name}`);
       } catch (err) {
         setStatus(`导入失败：${err.message}`);
       } finally {
