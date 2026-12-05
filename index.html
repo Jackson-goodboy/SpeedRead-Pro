@@ -3703,6 +3703,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       chapterPaths.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase(), undefined, { numeric: true, sensitivity: 'base' }));
 
       if (chapterPaths.length === 0) {
+        onStatus('正在使用终极兜底模式扫描压缩包内所有文本...');
+        const fallbackText = await extractTextFromZip(arrayBuffer);
+        if (fallbackText && fallbackText.trim()) return fallbackText;
         throw new Error('\u538b\u7f29\u5305\u5185\u6ca1\u6709\u627e\u5230\u53ef\u8bfb\u53d6\u7684\u7ae0\u8282\u6587\u4ef6 ' + debugList());
       }
 
@@ -3718,9 +3721,50 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       // 3) Merge everything into one long string
       const merged = chapters.join('\n\n');
       if (!merged.trim()) {
+        onStatus('正在使用终极兜底模式扫描压缩包内所有文本...');
+        const fallbackText = await extractTextFromZip(arrayBuffer);
+        if (fallbackText && fallbackText.trim()) return fallbackText;
         throw new Error('\u7ae0\u8282\u6587\u4ef6\u4e2d\u6ca1\u6709\u63d0\u53d6\u5230\u6587\u5b57 ' + debugList());
       }
       return merged;
+    }
+
+    // 终极兜底 EPUB / ZIP 文本提取逻辑
+    async function extractTextFromZip(arrayBuffer) {
+      const zip = new JSZip();
+      const contents = await zip.loadAsync(arrayBuffer);
+      const allText = [];
+
+      for (const filename of Object.keys(contents.files)) {
+        const file = contents.files[filename];
+        if (file.dir) continue;
+
+        const lower = filename.toLowerCase();
+        if (lower.match(/\.(png|jpg|jpeg|gif|svg|css|woff|woff2|ttf|otf|opf|ncx|xml|json)$/)) {
+          if (!lower.endsWith('.xhtml') && !lower.endsWith('.html') && !lower.endsWith('.htm')) {
+            continue;
+          }
+        }
+
+        try {
+          const htmlContent = await file.async('text');
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(htmlContent, 'text/html');
+          let text = doc.body ? doc.body.textContent : '';
+
+          if (!text.trim()) {
+            text = htmlContent.replace(/<[^>]+>/g, ' ');
+          }
+
+          if (text.trim().length > 50) {
+            allText.push(`### [文件: ${filename}]\n` + text.trim());
+          }
+        } catch (e) {
+          console.log('跳过无法解析的文件:', filename);
+        }
+      }
+
+      return allText.join('\n\n');
     }
 
     els.fileInput.addEventListener('change', async e => {
