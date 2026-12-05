@@ -3714,13 +3714,13 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         }
 
         if (!extracted.trim()) {
-          setStatus('未提取到文字内容（可能是纯图片扫描版 PDF）');
+          setStatus('未提取到文字内容（可能是纯图片扫描版 PDF 或无法解析的格式）');
         } else {
           els.textInput.value = extracted;
           if (!els.bookTitleInput.value.trim()) {
             els.bookTitleInput.value = file.name.replace(/\.(epub\.zip|epub|pdf|txt|md|zip)$/i, '');
           }
-          setStatus(`已成功导入：${file.name}`);
+          setStatus(`已提取正文内容：${file.name}`);
         }
       } catch (err) {
         setStatus(`导入失败：${err.message}`);
