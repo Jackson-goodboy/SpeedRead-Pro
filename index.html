@@ -916,6 +916,56 @@
       flex-shrink: 0;
     }
 
+    .eye-stage {
+      position: relative;
+      width: 100%;
+      height: 280px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .eye-guide-lines {
+      position: absolute;
+      inset: 18px;
+      border: 1px dashed color-mix(in srgb, var(--border) 70%, transparent);
+      border-radius: 10px;
+      pointer-events: none;
+    }
+
+    .eye-dot {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--pointer-color);
+      box-shadow: 0 0 18px color-mix(in srgb, var(--pointer-color) 70%, transparent);
+      transform: translate(-50%, -50%);
+      left: 50%;
+      top: 50%;
+      will-change: left, top;
+    }
+
+    .eye-dot::after {
+      content: "";
+      position: absolute;
+      inset: 7px;
+      border-radius: 50%;
+      background: #fff;
+    }
+
+    .eye-hint-overlay {
+      font-size: 13px;
+      color: var(--text-muted);
+      pointer-events: none;
+      text-align: center;
+      padding: 0 16px;
+    }
+
     .search-result-snippet {
       font-size: 13px;
       line-height: 1.5;
@@ -1064,6 +1114,7 @@
 
     <div class="topbar-actions">
       <button id="btnMobileSettings" class="mobile-only primary">⚙ 设置</button>
+      <button id="btnEyeWarmup">👁 眼球热身</button>
       <button id="btnSearch">搜索</button>
       <button id="btnToc">目录</button>
       <button id="btnBookmarks">书签 (<span id="bookmarkCount">0</span>)</button>
@@ -1349,6 +1400,45 @@
         <div style="display:flex; gap:8px;">
           <button id="btnCancelModal">取消</button>
           <button id="btnApplyText" class="primary">存入书架并开始</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Eye Warm-up Modal -->
+  <div class="modal-backdrop" id="eyeModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>👁 速读前眼球热身练习</h3>
+        <button id="btnCloseEye">关闭</button>
+      </div>
+      <div class="segmented" id="eyeModeTabs" style="grid-template-columns: repeat(4, 1fr);">
+        <button data-eyemode="horizontal" class="active">左右扫视</button>
+        <button data-eyemode="vertical">上下跳视</button>
+        <button data-eyemode="zpattern">Z字轨迹</button>
+        <button data-eyemode="figure8">8字放松</button>
+      </div>
+      <div class="eye-stage" id="eyeStage">
+        <div class="eye-guide-lines"></div>
+        <div class="eye-hint-overlay" id="eyeHint">保持头部不动，仅用眼球快速追踪红点移动</div>
+        <div class="eye-dot" id="eyeDot"></div>
+      </div>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:160px;">
+          <span style="font-size:12.5px; white-space:nowrap;">速度</span>
+          <input type="range" id="rangeEyeSpeed" min="1" max="10" step="1" value="5" style="flex:1;" />
+          <span id="valEyeSpeed" style="font-size:12.5px; font-weight:700; color:var(--accent); min-width:28px;">5档</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span style="font-size:12.5px; color:var(--text-muted);">剩余</span>
+          <strong id="eyeTimerText" style="font-size:14px; font-variant-numeric:tabular-nums; color:var(--accent); min-width:36px;">30s</strong>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span style="font-size:12px; color:var(--text-muted);">建议每次看书前热身 30 秒，扩大视野并减少回视。</span>
+        <div style="display:flex; gap:8px;">
+          <button id="btnEyeToggle" class="primary">▶ 开始热身</button>
+          <button id="btnEyeStartRead">开始看书</button>
         </div>
       </div>
     </div>
@@ -3718,6 +3808,127 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       reader.onerror = () => setStatus('读取文件失败');
       reader.readAsText(file);
       e.target.value = '';
+    });
+
+    // --- Eye Warm-up Trainer ---
+    const eyeState = {
+      running: false,
+      mode: 'horizontal', // 'horizontal' | 'vertical' | 'zpattern' | 'figure8'
+      speed: 5,
+      durationSec: 30,
+      remainingSec: 30,
+      rafId: null,
+      countdownId: null,
+      startTime: 0
+    };
+
+    const eyeEls = {
+      modal: document.getElementById('eyeModal'),
+      dot: document.getElementById('eyeDot'),
+      hint: document.getElementById('eyeHint'),
+      timerText: document.getElementById('eyeTimerText'),
+      btnToggle: document.getElementById('btnEyeToggle'),
+      rangeSpeed: document.getElementById('rangeEyeSpeed'),
+      valSpeed: document.getElementById('valEyeSpeed')
+    };
+
+    function stopEyeWarmup(resetTimer = true) {
+      eyeState.running = false;
+      cancelAnimationFrame(eyeState.rafId);
+      clearInterval(eyeState.countdownId);
+      eyeEls.btnToggle.textContent = '▶ 开始热身';
+      if (resetTimer) {
+        eyeState.remainingSec = eyeState.durationSec;
+        eyeEls.timerText.textContent = `${eyeState.remainingSec}s`;
+      }
+      eyeEls.dot.style.left = '50%';
+      eyeEls.dot.style.top = '50%';
+    }
+
+    function tickEyeAnimation(now) {
+      if (!eyeState.running) return;
+      const elapsed = (now - eyeState.startTime) / 1000;
+      const freq = 0.45 + eyeState.speed * 0.22; // cycles per second
+      const phase = (elapsed * freq) % 1;
+      let x = 50;
+      let y = 50;
+
+      if (eyeState.mode === 'horizontal') {
+        // Snappy saccade left <-> right
+        x = phase < 0.5 ? 10 : 90;
+        y = 50;
+      } else if (eyeState.mode === 'vertical') {
+        // Snappy saccade top <-> bottom
+        x = 50;
+        y = phase < 0.5 ? 14 : 86;
+      } else if (eyeState.mode === 'zpattern') {
+        // 4 corners: top-left -> top-right -> bottom-left -> bottom-right
+        const step = Math.floor(phase * 4);
+        const pts = [[12, 16], [88, 16], [12, 84], [88, 84]];
+        x = pts[step][0];
+        y = pts[step][1];
+      } else if (eyeState.mode === 'figure8') {
+        // Smooth infinity / figure-8 pursuit
+        const t = phase * Math.PI * 2;
+        x = 50 + 38 * Math.sin(t);
+        y = 50 + 30 * Math.sin(t * 2);
+      }
+
+      eyeEls.dot.style.left = `${x}%`;
+      eyeEls.dot.style.top = `${y}%`;
+      eyeState.rafId = requestAnimationFrame(tickEyeAnimation);
+    }
+
+    function startEyeWarmup() {
+      eyeState.running = true;
+      eyeState.remainingSec = eyeState.durationSec;
+      eyeEls.timerText.textContent = `${eyeState.remainingSec}s`;
+      eyeEls.btnToggle.textContent = '⏸ 暂停热身';
+      eyeEls.hint.textContent = '保持头部不动，仅用眼球追踪红点';
+      eyeState.startTime = performance.now();
+      eyeState.rafId = requestAnimationFrame(tickEyeAnimation);
+
+      clearInterval(eyeState.countdownId);
+      eyeState.countdownId = setInterval(() => {
+        eyeState.remainingSec--;
+        eyeEls.timerText.textContent = `${Math.max(0, eyeState.remainingSec)}s`;
+        if (eyeState.remainingSec <= 0) {
+          stopEyeWarmup(false);
+          eyeEls.hint.textContent = '✓ 热身完成！点击右下角「开始看书」即可进入速读';
+        }
+      }, 1000);
+    }
+
+    bindSegmented('eyeModeTabs', 'eyemode', mode => {
+      eyeState.mode = mode;
+    });
+
+    eyeEls.rangeSpeed.addEventListener('input', e => {
+      eyeState.speed = Number(e.target.value);
+      eyeEls.valSpeed.textContent = `${eyeState.speed}档`;
+    });
+
+    eyeEls.btnToggle.addEventListener('click', () => {
+      if (eyeState.running) stopEyeWarmup(true);
+      else startEyeWarmup();
+    });
+
+    document.getElementById('btnEyeWarmup').addEventListener('click', () => {
+      pause();
+      stopEyeWarmup(true);
+      eyeEls.hint.textContent = '保持头部不动，仅用眼球快速追踪红点移动';
+      eyeEls.modal.classList.add('open');
+    });
+
+    document.getElementById('btnCloseEye').addEventListener('click', () => {
+      stopEyeWarmup(true);
+      eyeEls.modal.classList.remove('open');
+    });
+
+    document.getElementById('btnEyeStartRead').addEventListener('click', () => {
+      stopEyeWarmup(true);
+      eyeEls.modal.classList.remove('open');
+      play();
     });
 
     // Keyboard shortcuts
