@@ -522,14 +522,27 @@
       gap: 6px;
       background: var(--text);
       color: var(--bg);
-      padding: 6px 12px;
+      padding: 4px 8px;
       border-radius: 999px;
       font-size: 12.5px;
       font-weight: 600;
       box-shadow: var(--shadow);
-      cursor: pointer;
       border: none;
       transform: translate(-50%, -100%);
+    }
+
+    .copy-toast button {
+      background: transparent;
+      color: var(--bg);
+      border: none;
+      padding: 4px 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-radius: 999px;
+    }
+
+    .copy-toast button:hover {
+      background: rgba(255, 255, 255, 0.16);
     }
 
     .copy-toast.visible {
@@ -1118,6 +1131,7 @@
       <button id="btnSearch">搜索</button>
       <button id="btnToc">目录</button>
       <button id="btnBookmarks">书签 (<span id="bookmarkCount">0</span>)</button>
+      <button id="btnNotes">笔记 (<span id="noteCount">0</span>)</button>
       <button id="btnBookshelf">书架 (<span id="bookCount">0</span>)</button>
       <button id="btnCloudSync">☁️ 云同步</button>
       <button id="btnInputText">导入书籍</button>
@@ -1357,8 +1371,11 @@
     </section>
   </main>
 
-  <!-- Floating Copy Selection Button -->
-  <button class="copy-toast" id="copySelectionBtn">📋 复制选中文字</button>
+  <!-- Floating Copy & Note Selection Bar -->
+  <div class="copy-toast" id="copySelectionBar">
+    <button id="copySelectionBtn">📋 复制</button>
+    <button id="noteSelectionBtn">📝 记笔记</button>
+  </div>
 
   <!-- Floating Bottom Dock -->
   <div class="dock" style="flex-direction:column; border-radius:20px; padding:8px 14px; gap:6px;">
@@ -1504,6 +1521,24 @@
     </div>
   </div>
 
+  <!-- Notes Modal -->
+  <div class="modal-backdrop" id="notesModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>📝 阅读笔记</h3>
+        <button id="btnCloseNotes">关闭</button>
+      </div>
+      <div class="book-list" id="notesList"></div>
+      <div class="modal-footer">
+        <span style="font-size:12px; color:var(--text-muted);">划选正文即可保存笔记，支持导出 Markdown 导入「得到大脑」等笔记软件。</span>
+        <div style="display:flex; gap:8px;">
+          <button id="btnCopyAllNotes">📋 复制全部</button>
+          <button id="btnExportNotesMd" class="primary">⬇ 导出 Markdown</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Bookmark Modal -->
   <div class="modal-backdrop" id="bookmarkModal">
     <div class="modal">
@@ -1590,6 +1625,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       currentBookId: null,
       currentBookTitle: '中文速读示例',
       books: [],
+      notes: [],           // [{ id, bookId, bookTitle, pIndex, pct, text, createdAt }]
       deletedBookIds: {},  // { [bookId]: deletedAtTimestamp }
       bookmarks: [],       // [{ id, chunkIndex, pct, snippet, note, createdAt }]
       toc: [],             // [{ title, pIndex, pct }]
@@ -1687,6 +1723,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       bookmarkList: document.getElementById('bookmarkList'),
       bookmarkCount: document.getElementById('bookmarkCount'),
       bookmarkNoteInput: document.getElementById('bookmarkNoteInput'),
+      notesModal: document.getElementById('notesModal'),
+      notesList: document.getElementById('notesList'),
+      noteCount: document.getElementById('noteCount'),
       syncModal: document.getElementById('syncModal'),
       ghTokenInput: document.getElementById('ghTokenInput'),
       ghSyncStatusBox: document.getElementById('ghSyncStatusBox'),
@@ -2050,11 +2089,43 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     function prepareBookParagraphs(text) {
-      const paragraphs = text
-        .replace(/\r\n/g, '\n')
-        .split(/\n+/)
-        .map(p => p.trim())
-        .filter(Boolean);
+      // Unwrap artificial hard line breaks from PDF/EPUB while preserving real paragraph breaks & headings
+      const rawLines = text.replace(/\r\n/g, '\n').split('\n');
+      const paragraphs = [];
+      let current = '';
+      const endPunctRe = /[。！？.!?;；:：”’"」』》）\)]$/;
+
+      for (let i = 0; i < rawLines.length; i++) {
+        const line = rawLines[i].trim();
+        if (!line) {
+          if (current) {
+            paragraphs.push(current);
+            current = '';
+          }
+          continue;
+        }
+        // Keep Markdown headings and short standalone titles on their own paragraph
+        if (/^#{1,6}\s+/.test(line)) {
+          if (current) {
+            paragraphs.push(current);
+            current = '';
+          }
+          paragraphs.push(line);
+          continue;
+        }
+        if (!current) {
+          current = line;
+        } else if (endPunctRe.test(current)) {
+          paragraphs.push(current);
+          current = line;
+        } else {
+          // Merge wrapped line into current paragraph
+          const needSpace = !(isCJK(current.slice(-1)) || isCJK(line[0]));
+          current += (needSpace ? ' ' : '') + line;
+        }
+      }
+      if (current) paragraphs.push(current);
+
       const offsets = [];
       let acc = 0;
       for (let i = 0; i < paragraphs.length; i++) {
@@ -4003,26 +4074,28 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
     window.addEventListener('resize', () => updateHighlight(false));
 
-    // --- Easy Text Selection & Floating Copy Button ---
+    // --- Easy Text Selection & Floating Copy / Note Bar ---
+    const copyBar = document.getElementById('copySelectionBar');
     const copyBtn = document.getElementById('copySelectionBtn');
+    const noteBtn = document.getElementById('noteSelectionBtn');
     let selectedTextCache = '';
 
     function updateSelectionCopyUI() {
       const sel = window.getSelection();
       const text = sel ? sel.toString().trim() : '';
       if (!text || !els.readerText.contains(sel.anchorNode)) {
-        copyBtn.classList.remove('visible');
+        copyBar.classList.remove('visible');
         return;
       }
-      // Auto-pause while user is selecting text so page won't scroll away
       if (state.isPlaying) pause();
       selectedTextCache = text;
       const range = sel.getRangeAt(0);
       const rect = range.getBoundingClientRect();
-      copyBtn.style.left = `${Math.max(70, Math.min(window.innerWidth - 70, rect.left + rect.width / 2))}px`;
-      copyBtn.style.top = `${Math.max(48, rect.top - 10)}px`;
-      copyBtn.textContent = '📋 复制选中文字';
-      copyBtn.classList.add('visible');
+      copyBar.style.left = `${Math.max(90, Math.min(window.innerWidth - 90, rect.left + rect.width / 2))}px`;
+      copyBar.style.top = `${Math.max(48, rect.top - 10)}px`;
+      copyBtn.textContent = '📋 复制';
+      noteBtn.textContent = '📝 记笔记';
+      copyBar.classList.add('visible');
     }
 
     document.addEventListener('mouseup', () => setTimeout(updateSelectionCopyUI, 10));
@@ -4030,11 +4103,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     document.addEventListener('selectionchange', () => {
       const sel = window.getSelection();
       if (!sel || !sel.toString().trim()) {
-        copyBtn.classList.remove('visible');
+        copyBar.classList.remove('visible');
       }
     });
 
-    copyBtn.addEventListener('mousedown', e => e.preventDefault());
+    copyBar.addEventListener('mousedown', e => e.preventDefault());
     copyBtn.addEventListener('click', async e => {
       e.stopPropagation();
       if (!selectedTextCache) return;
@@ -4044,9 +4117,97 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         document.execCommand('copy');
       }
       copyBtn.textContent = '✓ 已复制';
-      setTimeout(() => {
-        copyBtn.classList.remove('visible');
-      }, 900);
+      setTimeout(() => copyBar.classList.remove('visible'), 900);
+    });
+
+    noteBtn.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (!selectedTextCache) return;
+      const pos = getGlobalPos();
+      const note = {
+        id: 'note_' + Date.now(),
+        bookId: state.currentBookId || 'sample',
+        bookTitle: state.currentBookTitle || '当前阅读',
+        pIndex: pos.pIndex,
+        pct: pos.pct,
+        text: selectedTextCache,
+        createdAt: Date.now()
+      };
+      state.notes.unshift(note);
+      els.noteCount.textContent = state.notes.length;
+      await kvStore.setItem('speedread_notes_v1', state.notes);
+      noteBtn.textContent = '✓ 已存笔记';
+      setTimeout(() => copyBar.classList.remove('visible'), 900);
+    });
+
+    function renderNotesModal() {
+      els.noteCount.textContent = state.notes.length;
+      if (state.notes.length === 0) {
+        els.notesList.innerHTML = '<div style="text-align:center; padding:24px; color:var(--text-muted); font-size:13px;">还没有笔记。阅读时划选任意句子或词语，点击「📝 记笔记」即可自动收录。</div>';
+        return;
+      }
+      els.notesList.innerHTML = '';
+      state.notes.forEach(n => {
+        const div = document.createElement('div');
+        div.className = 'book-item';
+        const dateStr = new Date(n.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        div.innerHTML = `
+          <div class="book-meta">
+            <div class="book-title" style="white-space:normal; line-height:1.5;">${escapeHtml(n.text)}</div>
+            <div class="book-sub">
+              <span>《${escapeHtml(n.bookTitle)}》</span>
+              <span>进度 ${n.pct || 0}%</span>
+              <span>${dateStr}</span>
+            </div>
+          </div>
+          <div class="book-actions">
+            <button class="btn-del-note">删除</button>
+          </div>
+        `;
+        div.querySelector('.btn-del-note').addEventListener('click', async () => {
+          state.notes = state.notes.filter(x => x.id !== n.id);
+          await kvStore.setItem('speedread_notes_v1', state.notes);
+          renderNotesModal();
+        });
+        els.notesList.appendChild(div);
+      });
+    }
+
+    function formatNotesAsMarkdown() {
+      const lines = ['# SpeedRead Pro 阅读笔记\n'];
+      state.notes.forEach(n => {
+        const dateStr = new Date(n.createdAt).toLocaleString('zh-CN');
+        lines.push(`> ${n.text}\n- 来源：《${n.bookTitle}》（进度 ${n.pct || 0}%）· ${dateStr}\n`);
+      });
+      return lines.join('\n');
+    }
+
+    document.getElementById('btnNotes').addEventListener('click', () => {
+      pause();
+      renderNotesModal();
+      els.notesModal.classList.add('open');
+    });
+    document.getElementById('btnCloseNotes').addEventListener('click', () => {
+      els.notesModal.classList.remove('open');
+    });
+    document.getElementById('btnCopyAllNotes').addEventListener('click', async () => {
+      if (state.notes.length === 0) return;
+      const md = formatNotesAsMarkdown();
+      await navigator.clipboard.writeText(md);
+      const btn = document.getElementById('btnCopyAllNotes');
+      btn.textContent = '✓ 已复制全部';
+      setTimeout(() => { btn.textContent = '📋 复制全部'; }, 1200);
+    });
+    document.getElementById('btnExportNotesMd').addEventListener('click', () => {
+      if (state.notes.length === 0) return;
+      const md = formatNotesAsMarkdown();
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SpeedRead-笔记-${new Date().toISOString().slice(0, 10)}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
     });
 
     // Init: load async settings, bookshelf metadata & restore last reading position
@@ -4078,6 +4239,12 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         const savedDeleted = await kvStore.getItem('deleted_book_ids');
         if (savedDeleted && typeof savedDeleted === 'object') {
           state.deletedBookIds = savedDeleted;
+        }
+
+        const savedNotes = await kvStore.getItem('speedread_notes_v1');
+        if (Array.isArray(savedNotes)) {
+          state.notes = savedNotes;
+          els.noteCount.textContent = state.notes.length;
         }
 
         state.books = await dbGetAllBookMeta();
