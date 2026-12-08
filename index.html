@@ -3045,7 +3045,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     async function ghFindMetaGist() {
-      const res = await fetch('https://api.github.com/gists?per_page=100', { headers: ghHeaders() });
+      const res = await fetch('https://api.github.com/gists?per_page=100', { headers: ghHeaders(), cache: 'no-store' });
       if (res.status === 401) throw new Error('GitHub Token 无效或已失效，请检查 Token');
       if (!res.ok) throw new Error(`查询 GitHub Gist 失败 (${res.status})`);
       const list = await res.json();
@@ -3075,7 +3075,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     async function ghDownloadBookText(bookMeta) {
       if (!bookMeta.ghTextGistId || !ghState.token) return null;
       try {
-        const res = await fetch(`https://api.github.com/gists/${bookMeta.ghTextGistId}`, { headers: ghHeaders() });
+        const res = await fetch(`https://api.github.com/gists/${bookMeta.ghTextGistId}`, { headers: ghHeaders(), cache: 'no-store' });
         if (!res.ok) return null;
         const data = await res.json();
         const file = data.files && (data.files['book.txt'] || Object.values(data.files)[0]);
@@ -3165,7 +3165,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           return;
         }
         ghState.metaGistId = metaId;
-        const res = await fetch(`https://api.github.com/gists/${metaId}`, { headers: ghHeaders() });
+        const res = await fetch(`https://api.github.com/gists/${metaId}`, { headers: ghHeaders(), cache: 'no-store' });
         if (!res.ok) throw new Error(`拉取失败 (${res.status})`);
         const gist = await res.json();
         const file = gist.files && gist.files[GH_META_FILE];
