@@ -1576,6 +1576,12 @@
         <h3>书籍目录</h3>
         <button id="btnCloseToc">关闭</button>
       </div>
+      <div class="jump-bar">
+        <span>跳到页码：</span>
+        <input type="number" id="tocPageInput" min="1" placeholder="页码" style="width:84px; padding:5px 8px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:13px;" />
+        <span id="tocTotalPages" style="font-size:12px; color:var(--text-muted);"></span>
+        <button id="btnTocJumpPage" class="primary" style="padding:5px 12px; font-size:12.5px;">跳转</button>
+      </div>
       <div class="toc-list" id="tocList"></div>
     </div>
   </div>
@@ -2557,39 +2563,91 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       scheduleSaveProgress();
     }
 
-    // --- Table of Contents (TOC) Builder ---
+    // --- Table of Contents (TOC) & Virtual Page Builder ---
     const CHAPTER_PATTERNS = [
       /^#{1,4}\s+.+/,
-      /^第[零一二三四五六七八九十百千万两0-9]+[章回节卷部篇集].*/,
+      /^第[零一二三四五六七八九十百千万两0-9]+[章回节卷部篇集](\s|$|：|:|·|—).*/,
       /^(序言|前言|自序|译序|引言|导言|绪论|内容简介|目录|结语|尾声|后记|附录|致谢|参考文献)(\s|$|：|:)/,
-      /^(Chapter|Part|Section|Book|Act|Prologue|Epilogue|Introduction|Preface|Conclusion|Appendix)\b.*/i,
-      /^[0-9]{1,2}\.[0-9]{0,2}\s+\S+/
+      /^(Chapter|Part|Section|Book|Act|Season|Episode)\s+([0-9]+|[IVXLC]+|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)(\s|$|：|:|\.|—)/i,
+      /^S\d{1,2}E\d{1,2}(\s|$|：|:|\.|—)/i,
+      /^(Prologue|Epilogue|Introduction|Preface|Conclusion|Appendix|Note|Theme)(\s|$|：|:)/i
     ];
+
+    function getCharsPerPage() {
+      return isCJK(state.rawText.slice(0, 1200)) ? 450 : 1200;
+    }
+
+    function getTotalPages() {
+      return Math.max(1, Math.ceil(state.totalChars / getCharsPerPage()));
+    }
+
+    function findParagraphByCharOffset(targetOffset) {
+      const offsets = state.paraCharOffsets;
+      if (!offsets || offsets.length === 0) return 0;
+      let lo = 0;
+      let hi = offsets.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (offsets[mid] <= targetOffset) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo;
+    }
 
     function buildToc() {
       const paragraphs = state.paragraphs;
+      const charsPerPage = getCharsPerPage();
+      const currentBook = state.books.find(b => b.id === state.currentBookId);
+      const savedEntries = currentBook && Array.isArray(currentBook.tocEntries) && currentBook.tocEntries.length > 0
+        ? currentBook.tocEntries
+        : null;
+
       const items = [];
-      paragraphs.forEach((para, pIndex) => {
-        if (para.length > 65) return;
-        const matched = CHAPTER_PATTERNS.some(re => re.test(para));
-        if (matched) {
-          const pct = Math.round(((state.paraCharOffsets[pIndex] || 0) / state.totalChars) * 100);
+      if (savedEntries) {
+        savedEntries.forEach(entry => {
+          const offset = Math.max(0, Math.min(state.totalChars, entry.charOffset || 0));
+          const pIndex = findParagraphByCharOffset(offset);
+          const pct = Math.round((offset / state.totalChars) * 100);
+          const page = Math.max(1, Math.floor(offset / charsPerPage) + 1);
           items.push({
-            title: para.replace(/^#{1,4}\s+/, ''),
+            title: entry.title,
+            level: entry.level || 0,
             pIndex,
+            page,
             pct
           });
-        }
-      });
+        });
+      } else {
+        paragraphs.forEach((para, pIndex) => {
+          if (para.length > 60) return;
+          const matched = CHAPTER_PATTERNS.some(re => re.test(para));
+          if (matched) {
+            const offset = state.paraCharOffsets[pIndex] || 0;
+            const pct = Math.round((offset / state.totalChars) * 100);
+            const page = Math.max(1, Math.floor(offset / charsPerPage) + 1);
+            items.push({
+              title: para.replace(/^#{1,4}\s+/, ''),
+              level: 0,
+              pIndex,
+              page,
+              pct
+            });
+          }
+        });
+      }
 
       if (items.length === 0 && paragraphs.length >= 6) {
         const step = Math.max(4, Math.ceil(paragraphs.length / 12));
         for (let p = 0; p < paragraphs.length; p += step) {
           const preview = paragraphs[p].slice(0, 22).replace(/\s+/g, ' ');
-          const pct = Math.round(((state.paraCharOffsets[p] || 0) / state.totalChars) * 100);
+          const offset = state.paraCharOffsets[p] || 0;
+          const pct = Math.round((offset / state.totalChars) * 100);
+          const page = Math.max(1, Math.floor(offset / charsPerPage) + 1);
           items.push({
             title: `第 ${items.length + 1} 部分 · ${preview}${paragraphs[p].length > 22 ? '…' : ''}`,
+            level: 0,
             pIndex: p,
+            page,
             pct
           });
         }
@@ -2598,13 +2656,35 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       state.toc = items;
     }
 
+    function jumpToPageNumber(pageNum) {
+      const totalPages = getTotalPages();
+      const clamped = Math.max(1, Math.min(totalPages, Math.floor(Number(pageNum) || 1)));
+      const targetOffset = (clamped - 1) * getCharsPerPage();
+      const pIndex = findParagraphByCharOffset(targetOffset);
+      pause();
+      renderWindow(pIndex, 0, true);
+      els.tocModal.classList.remove('open');
+    }
+
     function renderToc() {
+      const totalPages = getTotalPages();
+      const curP = getGlobalPos().pIndex;
+      const curPage = Math.max(1, Math.floor((state.paraCharOffsets[curP] || 0) / getCharsPerPage()) + 1);
+      const pageInput = document.getElementById('tocPageInput');
+      const totalPagesEl = document.getElementById('tocTotalPages');
+      if (pageInput) {
+        pageInput.max = totalPages;
+        pageInput.value = curPage;
+      }
+      if (totalPagesEl) {
+        totalPagesEl.textContent = `/ 共 ${totalPages} 页`;
+      }
+
       if (state.toc.length === 0) {
         els.tocList.innerHTML = '<div style="text-align:center; padding:24px; color:var(--text-muted); font-size:13px;">当前文章较短，暂未生成章节目录。</div>';
         return;
       }
 
-      const curP = getGlobalPos().pIndex;
       let activeIdx = 0;
       for (let i = 0; i < state.toc.length; i++) {
         if (state.toc[i].pIndex <= curP) activeIdx = i;
@@ -2612,12 +2692,16 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }
 
       els.tocList.innerHTML = '';
+      const hasSubLevels = state.toc.some(t => (t.level || 0) > 0);
       state.toc.forEach((item, i) => {
         const btn = document.createElement('button');
         btn.className = `toc-item${i === activeIdx ? ' active-toc' : ''}`;
+        const indent = 12 + Math.min(3, item.level || 0) * 18;
+        const weight = hasSubLevels && (item.level || 0) === 0 ? 'font-weight:700;' : '';
+        btn.style.cssText = `padding-left:${indent}px; ${weight}`;
         btn.innerHTML = `
           <span class="toc-title">${escapeHtml(item.title)}</span>
-          <span class="toc-pct">${item.pct}%</span>
+          <span class="toc-pct">${item.page} 页 · ${item.pct}%</span>
         `;
         btn.addEventListener('click', () => {
           pause();
@@ -3127,6 +3211,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     // Modal
     const openModal = () => {
       pause();
+      state.pendingChapters = null;
       els.bookTitleInput.value = '';
       els.textInput.value = '';
       document.getElementById('importStatus').textContent = '';
@@ -3159,9 +3244,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           progressPct: 0,
           chunkSize: state.chunkSize,
           wpm: state.wpm,
+          tocEntries: state.pendingChapters || null,
           bookmarks: [],
           updatedAt: Date.now()
         };
+        state.pendingChapters = null;
         await dbSaveBookFull(newBookMeta, val);
         state.books.unshift(newBookMeta);
         await loadBook(newBookMeta);
@@ -3869,6 +3956,12 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     document.getElementById('btnCloseToc').addEventListener('click', () => {
       els.tocModal.classList.remove('open');
     });
+    document.getElementById('btnTocJumpPage').addEventListener('click', () => {
+      jumpToPageNumber(document.getElementById('tocPageInput').value);
+    });
+    document.getElementById('tocPageInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') jumpToPageNumber(e.target.value);
+    });
 
     // Bookshelf modal events
     document.getElementById('btnBookshelf').addEventListener('click', async () => {
@@ -3914,6 +4007,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       const pages = [];
+      const pageCharOffsets = {};
+      let accChars = 0;
 
       for (let i = 1; i <= pdf.numPages; i++) {
         onStatus(`正在解析 PDF 第 ${i} / ${pdf.numPages} 页...`);
@@ -3934,14 +4029,64 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           if (y !== null) lastY = y;
         }
         const cleaned = pageText.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-        if (cleaned) pages.push(cleaned);
+        pageCharOffsets[i - 1] = accChars;
+        if (cleaned) {
+          pages.push(cleaned);
+          accChars += cleaned.replace(/\n+/g, '').length;
+        }
       }
+
+      // Extract real PDF outline / bookmarks if present
+      const tocEntries = [];
+      try {
+        const outline = await pdf.getOutline();
+        async function walkOutline(list, level) {
+          if (!Array.isArray(list)) return;
+          for (const item of list) {
+            let pageIdx = null;
+            try {
+              let dest = item.dest;
+              if (typeof dest === 'string') dest = await pdf.getDestination(dest);
+              if (Array.isArray(dest) && dest[0]) {
+                pageIdx = await pdf.getPageIndex(dest[0]);
+              }
+            } catch (e) {}
+            if (item.title && pageIdx !== null && pageCharOffsets[pageIdx] !== undefined) {
+              tocEntries.push({
+                title: item.title.trim(),
+                level,
+                charOffset: pageCharOffsets[pageIdx]
+              });
+            }
+            if (item.items && item.items.length > 0) {
+              await walkOutline(item.items, level + 1);
+            }
+          }
+        }
+        await walkOutline(outline, 0);
+      } catch (e) {}
+      state.pendingChapters = tocEntries.length > 0 ? tocEntries : null;
+
       return pages.join('\n\n');
+    }
+
+    function resolveZipPath(baseDir, relPath) {
+      if (!relPath) return '';
+      const raw = decodeURIComponent(relPath.split('#')[0]).replace(/^\/+/, '');
+      const parts = (baseDir ? baseDir.split('/').filter(Boolean) : []).concat(raw.split('/'));
+      const out = [];
+      for (const p of parts) {
+        if (!p || p === '.') continue;
+        if (p === '..') out.pop();
+        else out.push(p);
+      }
+      return out.join('/');
     }
 
     els.fileInput.addEventListener('change', async e => {
       const file = e.target.files[0];
       if (!file) return;
+      state.pendingChapters = null;
       const statusEl = document.getElementById('importStatus');
       const setStatus = msg => { statusEl.textContent = msg; };
       const lower = file.name.toLowerCase();
@@ -3976,18 +4121,119 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           setStatus('正在解压 EPUB...');
           const zip = await JSZip.loadAsync(file);
           const parser = new DOMParser();
-          const paths = Object.keys(zip.files)
-            .filter(p => {
-              const entry = zip.files[p];
-              if (!entry || entry.dir) return false;
-              const lp = p.toLowerCase();
-              if (/(^|\/)__macosx\//.test(lp)) return false;
-              if (!/\.(xhtml|html|htm)$/.test(lp)) return false;
-              const base = lp.split('/').pop();
-              if (/^(toc|nav)[^/]*\.(xhtml|html|htm)$/.test(base)) return false;
-              return true;
-            })
-            .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase(), undefined, { numeric: true, sensitivity: 'base' }));
+
+          // 1. Try reading OPF spine order + real TOC (nav.xhtml / toc.ncx)
+          let paths = [];
+          const rawToc = []; // [{ title, level, filePath, fragment }]
+          const containerFile = zip.file('META-INF/container.xml');
+          if (containerFile) {
+            try {
+              const cXml = await containerFile.async('text');
+              const cDoc = parser.parseFromString(cXml, 'application/xml');
+              const rootfile = cDoc.querySelector('rootfile');
+              const opfPath = rootfile ? rootfile.getAttribute('full-path') : null;
+              const opfFile = opfPath ? zip.file(opfPath) : null;
+              if (opfFile) {
+                const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
+                const opfDoc = parser.parseFromString(await opfFile.async('text'), 'application/xml');
+                const manifest = {};
+                let navPath = null;
+                let ncxPath = null;
+
+                opfDoc.querySelectorAll('manifest > item').forEach(item => {
+                  const id = item.getAttribute('id');
+                  const href = item.getAttribute('href');
+                  const props = item.getAttribute('properties') || '';
+                  const mt = item.getAttribute('media-type') || '';
+                  if (id && href) {
+                    const full = resolveZipPath(opfDir, href);
+                    manifest[id] = full;
+                    if (/\bnav\b/.test(props)) navPath = full;
+                    if (mt === 'application/x-dtbncx+xml' || full.toLowerCase().endsWith('.ncx')) ncxPath = full;
+                  }
+                });
+
+                opfDoc.querySelectorAll('spine > itemref').forEach(ref => {
+                  const p = manifest[ref.getAttribute('idref')];
+                  if (p && zip.file(p)) paths.push(p);
+                });
+
+                // Parse EPUB 3 nav.xhtml first
+                if (navPath && zip.file(navPath)) {
+                  const navDir = navPath.includes('/') ? navPath.slice(0, navPath.lastIndexOf('/') + 1) : '';
+                  const navDoc = parser.parseFromString(await zip.file(navPath).async('text'), 'text/html');
+                  const navRoot = navDoc.querySelector('nav[epub\\:type="toc"], nav[role="doc-toc"], nav');
+                  const ol = navRoot ? navRoot.querySelector('ol') : null;
+                  const walkOl = (olEl, level) => {
+                    if (!olEl) return;
+                    Array.from(olEl.children).forEach(li => {
+                      if (li.tagName !== 'LI') return;
+                      const a = li.querySelector(':scope > a, :scope > span > a');
+                      if (a) {
+                        const title = a.textContent.replace(/\s+/g, ' ').trim();
+                        const href = a.getAttribute('href') || '';
+                        const [fPart, frag] = href.split('#');
+                        if (title) {
+                          rawToc.push({
+                            title,
+                            level,
+                            filePath: fPart ? resolveZipPath(navDir, fPart) : navPath,
+                            fragment: frag ? decodeURIComponent(frag) : ''
+                          });
+                        }
+                      }
+                      const subOl = li.querySelector(':scope > ol');
+                      if (subOl) walkOl(subOl, level + 1);
+                    });
+                  };
+                  walkOl(ol, 0);
+                }
+
+                // Fallback to EPUB 2 toc.ncx
+                if (rawToc.length === 0 && ncxPath && zip.file(ncxPath)) {
+                  const ncxDir = ncxPath.includes('/') ? ncxPath.slice(0, ncxPath.lastIndexOf('/') + 1) : '';
+                  const ncxDoc = parser.parseFromString(await zip.file(ncxPath).async('text'), 'application/xml');
+                  const walkNavPoints = (parent, level) => {
+                    Array.from(parent.children).forEach(np => {
+                      if (np.tagName !== 'navPoint') return;
+                      const labelEl = np.querySelector(':scope > navLabel > text');
+                      const contentEl = np.querySelector(':scope > content');
+                      const title = labelEl ? labelEl.textContent.replace(/\s+/g, ' ').trim() : '';
+                      const src = contentEl ? (contentEl.getAttribute('src') || '') : '';
+                      const [fPart, frag] = src.split('#');
+                      if (title && fPart) {
+                        rawToc.push({
+                          title,
+                          level,
+                          filePath: resolveZipPath(ncxDir, fPart),
+                          fragment: frag ? decodeURIComponent(frag) : ''
+                        });
+                      }
+                      walkNavPoints(np, level + 1);
+                    });
+                  };
+                  const navMap = ncxDoc.querySelector('navMap');
+                  if (navMap) walkNavPoints(navMap, 0);
+                }
+              }
+            } catch (e) {}
+          }
+
+          // Fallback to alphabetical file scan if OPF spine wasn't found
+          if (paths.length === 0) {
+            paths = Object.keys(zip.files)
+              .filter(p => {
+                const entry = zip.files[p];
+                if (!entry || entry.dir) return false;
+                const lp = p.toLowerCase();
+                if (/(^|\/)__macosx\//.test(lp)) return false;
+                if (!/\.(xhtml|html|htm)$/.test(lp)) return false;
+                const base = lp.split('/').pop();
+                if (/^(toc|nav)[^/]*\.(xhtml|html|htm)$/.test(base)) return false;
+                return true;
+              })
+              .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase(), undefined, { numeric: true, sensitivity: 'base' }));
+          }
 
           if (paths.length === 0) {
             setStatus('未在压缩包内找到 .xhtml / .html 章节文件');
@@ -3996,13 +4242,56 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           }
 
           const chapters = [];
+          const fileStartOffset = {};
+          const fileAnchorOffset = {};
+          let accChars = 0;
+
           for (let i = 0; i < paths.length; i++) {
             setStatus(`正在提取第 ${i + 1} / ${paths.length} 章...`);
-            const html = await zip.files[paths[i]].async('text');
-            const doc = parser.parseFromString(html, 'text/html');
+            const p = paths[i];
+            const htmlStr = await zip.files[p].async('text');
+            const doc = parser.parseFromString(htmlStr, 'text/html');
             doc.querySelectorAll('script, style, nav').forEach(el => el.remove());
+
+            fileStartOffset[p] = accChars;
             const text = (doc.body ? (doc.body.innerText || doc.body.textContent) : '').trim();
-            if (text) chapters.push(text);
+
+            // Resolve #fragment anchor offsets inside this chapter if needed by TOC
+            const neededFrags = rawToc.filter(t => t.filePath === p && t.fragment);
+            if (neededFrags.length > 0 && text) {
+              const compactText = text.replace(/\s+/g, '');
+              for (const t of neededFrags) {
+                const targetEl = doc.getElementById(t.fragment);
+                if (targetEl) {
+                  const fragSnippet = (targetEl.innerText || targetEl.textContent || '').replace(/\s+/g, '').slice(0, 18);
+                  if (fragSnippet) {
+                    const pos = compactText.indexOf(fragSnippet);
+                    if (pos >= 0) {
+                      fileAnchorOffset[`${p}#${t.fragment}`] = accChars + pos;
+                    }
+                  }
+                }
+              }
+            }
+
+            if (text) {
+              chapters.push(text);
+              accChars += text.replace(/\n+/g, '').length;
+            }
+          }
+
+          if (rawToc.length > 0) {
+            const resolvedToc = [];
+            for (const t of rawToc) {
+              const key = t.fragment ? `${t.filePath}#${t.fragment}` : t.filePath;
+              const offset = fileAnchorOffset[key] !== undefined
+                ? fileAnchorOffset[key]
+                : fileStartOffset[t.filePath];
+              if (offset !== undefined) {
+                resolvedToc.push({ title: t.title, level: t.level, charOffset: offset });
+              }
+            }
+            if (resolvedToc.length > 0) state.pendingChapters = resolvedToc;
           }
 
           const merged = chapters.join('\n\n');
@@ -4016,7 +4305,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           if (!els.bookTitleInput.value.trim()) {
             els.bookTitleInput.value = file.name.replace(/\.(epub\.zip|epub|zip)$/i, '');
           }
-          setStatus(`已提取正文内容：${file.name}`);
+          setStatus(`已提取正文内容${state.pendingChapters ? `（含 ${state.pendingChapters.length} 条目录）` : ''}：${file.name}`);
         } catch (err) {
           setStatus(`导入失败：${err.message}`);
         } finally {
