@@ -1500,6 +1500,291 @@
       opacity: 1;
     }
 
+  
+    /* === Apple Books Style Cover Bookshelf === */
+    #bookshelfModal .modal {
+      max-width: 920px;
+      max-height: 88vh;
+    }
+    .shelf-header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .shelf-view-toggle {
+      display: inline-flex;
+      background: var(--surface-2);
+      padding: 2px;
+      border-radius: 9px;
+      gap: 2px;
+    }
+    .shelf-view-toggle button {
+      border: none;
+      background: transparent;
+      padding: 5px 10px;
+      font-size: 12px;
+      border-radius: 7px;
+      color: var(--text-muted);
+    }
+    .shelf-view-toggle button.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    }
+
+    .book-list.shelf-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+      gap: 24px 18px;
+      max-height: 56vh;
+      overflow-y: auto;
+      padding: 8px 6px 18px;
+    }
+
+    .shelf-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.18s ease;
+    }
+    .shelf-card:hover {
+      transform: translateY(-4px);
+    }
+
+    .shelf-cover {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      border-radius: 4px 10px 10px 4px;
+      overflow: hidden;
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.12);
+      background: var(--surface-2);
+      transition: box-shadow 0.2s ease, transform 0.2s ease;
+    }
+    .shelf-card.active-book .shelf-cover {
+      box-shadow: 0 0 0 2.5px var(--accent), 0 12px 26px rgba(0, 0, 0, 0.28);
+    }
+    /* Realistic book spine crease */
+    .shelf-cover::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 12px;
+      background: linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0%, rgba(255, 255, 255, 0.18) 38%, rgba(0, 0, 0, 0.12) 62%, transparent 100%);
+      z-index: 3;
+      pointer-events: none;
+    }
+    /* Subtle glossy sheen */
+    .shelf-cover::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, transparent 45%, rgba(0, 0, 0, 0.14) 100%);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .shelf-cover-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .shelf-cover-gen {
+      width: 100%;
+      height: 100%;
+      padding: 16px 13px 26px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #fff;
+      position: relative;
+    }
+    .shelf-cover-frame {
+      position: absolute;
+      inset: 8px 8px 10px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 3px;
+      pointer-events: none;
+    }
+    .shelf-cover-badge-top {
+      font-size: 9.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      opacity: 0.72;
+      font-weight: 600;
+      position: relative;
+      z-index: 1;
+    }
+    .shelf-cover-title-text {
+      font-size: 13.5px;
+      font-weight: 700;
+      line-height: 1.42;
+      word-break: break-word;
+      display: -webkit-box;
+      -webkit-line-clamp: 5;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      position: relative;
+      z-index: 1;
+    }
+    .shelf-cover-foot {
+      font-size: 10px;
+      opacity: 0.7;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: relative;
+      z-index: 1;
+    }
+
+    .shelf-reading-pill {
+      position: absolute;
+      top: 8px;
+      left: 14px;
+      z-index: 5;
+      background: var(--accent);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+    }
+
+    .shelf-cover-actions {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      z-index: 6;
+      display: flex;
+      gap: 4px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    .shelf-card:hover .shelf-cover-actions,
+    .shelf-card:focus-within .shelf-cover-actions {
+      opacity: 1;
+    }
+    @media (hover: none) {
+      .shelf-cover-actions {
+        opacity: 0.92;
+      }
+    }
+    .shelf-icon-btn {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border-radius: 50%;
+      border: none;
+      background: rgba(15, 23, 42, 0.68);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      font-size: 11px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .shelf-icon-btn:hover {
+      background: rgba(15, 23, 42, 0.92);
+    }
+    .shelf-icon-btn.del:hover {
+      background: #dc2626;
+    }
+
+    .shelf-progress-overlay {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 5;
+      background: linear-gradient(transparent, rgba(0, 0, 0, 0.68));
+      padding: 14px 8px 6px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .shelf-progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.92);
+      font-variant-numeric: tabular-nums;
+    }
+    .shelf-progress-track {
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.28);
+      overflow: hidden;
+    }
+    .shelf-progress-fill {
+      height: 100%;
+      background: #fff;
+      border-radius: 999px;
+    }
+
+    .shelf-caption {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 0 2px;
+    }
+    .shelf-caption-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.35;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+    .shelf-caption-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Mini cover thumbnail in List View */
+    .list-mini-cover {
+      width: 34px;
+      height: 48px;
+      border-radius: 3px 5px 5px 3px;
+      flex-shrink: 0;
+      overflow: hidden;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .list-mini-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    @media (max-width: 600px) {
+      .book-list.shelf-grid {
+        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+        gap: 18px 12px;
+      }
+      .shelf-cover-title-text {
+        font-size: 12px;
+      }
+    }
+
   </style>
 </head>
 <body data-ui="apple" data-theme="paper">
@@ -2030,17 +2315,24 @@
   <div class="modal-backdrop" id="bookshelfModal">
     <div class="modal">
       <div class="modal-header">
-        <h3>我的本地书架</h3>
-        <button id="btnCloseBookshelf">关闭</button>
+        <h3>📚 我的书架</h3>
+        <div class="shelf-header-right">
+          <div class="shelf-view-toggle" id="shelfViewToggle">
+            <button data-shelfview="grid" class="active">📚 封面</button>
+            <button data-shelfview="list">☰ 列表</button>
+          </div>
+          <button id="btnCloseBookshelf">关闭</button>
+        </div>
       </div>
       <div class="jump-bar">
         <span>当前书快速跳转：</span>
         <input type="range" id="rangeJump" min="0" max="100" value="0" />
         <span id="valJumpPct" style="min-width:40px; text-align:right; font-weight:600; color:var(--accent);">0%</span>
       </div>
-      <div class="book-list" id="bookList"></div>
+      <input type="file" id="coverUploadInput" accept="image/*" style="display:none" />
+      <div class="book-list shelf-grid" id="bookList"></div>
       <div class="modal-footer">
-        <span style="font-size:12px; color:var(--text-muted);">书籍与阅读进度自动保存在当前浏览器本地，刷新或下次打开自动恢复。</span>
+        <span style="font-size:12px; color:var(--text-muted);">点击封面直接阅读；悬停或点击封面右上角 🖼️ 可自定义封面。</span>
         <button id="btnImportFromShelf" class="primary">＋ 导入新书</button>
       </div>
     </div>
@@ -2124,6 +2416,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       toc: [],             // [{ title, pIndex, pct }]
       inlineTocTargets: new Map(), // tocPIndex -> targetBodyPIndex
       pendingChapters: null, // optional chapter markers from EPUB/PDF import
+      pendingCover: null,    // optional compressed cover data URL from EPUB/PDF import
+      shelfView: 'grid',     // 'grid' | 'list'
       rawText: SAMPLE_ZH,
       paragraphs: [],
       paraCharOffsets: [],
@@ -2484,55 +2778,203 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       await kvStore.setItem('last_book_id', book.id);
     }
 
+    const BOOK_COVER_PALETTES = [
+      'linear-gradient(155deg, #1e3a5f 0%, #0f1f38 100%)', // Deep Navy
+      'linear-gradient(155deg, #1f4e43 0%, #0f2c26 100%)', // Forest Emerald
+      'linear-gradient(155deg, #6b2138 0%, #3b1020 100%)', // Burgundy Wine
+      'linear-gradient(155deg, #8c3d22 0%, #4e1f10 100%)', // Warm Terracotta
+      'linear-gradient(155deg, #37306b 0%, #1c183c 100%)', // Royal Indigo
+      'linear-gradient(155deg, #5c4033 0%, #2d1e17 100%)', // Espresso Bronze
+      'linear-gradient(155deg, #164e63 0%, #082f49 100%)', // Ocean Teal
+      'linear-gradient(155deg, #4a235a 0%, #261030 100%)', // Plum Velvet
+      'linear-gradient(155deg, #2d3748 0%, #111827 100%)'  // Charcoal Slate
+    ];
+
+    function getBookCoverGradient(title) {
+      let hash = 0;
+      const s = String(title || 'Book');
+      for (let i = 0; i < s.length; i++) {
+        hash = ((hash << 5) - hash + s.charCodeAt(i)) | 0;
+      }
+      return BOOK_COVER_PALETTES[Math.abs(hash) % BOOK_COVER_PALETTES.length];
+    }
+
+    function cleanDisplayBookTitle(title) {
+      return String(title || '未命名书籍')
+        .replace(/\s*[（(][^）)]*(z-lib|1lib|z-library|annas-archive|zlib)[^）)]*[）)]/gi, '')
+        .trim() || String(title || '未命名书籍');
+    }
+
+    function compressImageSourceToCover(srcBlobOrUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const isBlob = srcBlobOrUrl instanceof Blob;
+        const url = isBlob ? URL.createObjectURL(srcBlobOrUrl) : srcBlobOrUrl;
+        img.onload = () => {
+          try {
+            const maxW = 220;
+            const maxH = 330;
+            let w = img.naturalWidth || img.width || maxW;
+            let h = img.naturalHeight || img.height || maxH;
+            const scale = Math.min(maxW / w, maxH / h, 1);
+            w = Math.max(1, Math.round(w * scale));
+            h = Math.max(1, Math.round(h * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+            if (isBlob) URL.revokeObjectURL(url);
+            resolve(dataUrl);
+          } catch (e) {
+            if (isBlob) URL.revokeObjectURL(url);
+            resolve(null);
+          }
+        };
+        img.onerror = () => {
+          if (isBlob) URL.revokeObjectURL(url);
+          resolve(null);
+        };
+        img.src = url;
+      });
+    }
+
+    let coverUploadTargetBookId = null;
+
+    function triggerCustomCoverUpload(bookId) {
+      coverUploadTargetBookId = bookId;
+      const input = document.getElementById('coverUploadInput');
+      if (input) input.click();
+    }
+
     function renderBookshelf() {
       els.bookCount.textContent = state.books.length;
-      const total = state.chunks.length;
-      const curPct = total > 1 ? Math.round((state.currentIndex / (total - 1)) * 100) : 0;
+      const pos = getGlobalPos();
+      const curPct = pos ? pos.pct : 0;
       els.rangeJump.value = curPct;
       els.valJumpPct.textContent = `${curPct}%`;
 
+      const isGrid = state.shelfView !== 'list';
+      els.bookList.classList.toggle('shelf-grid', isGrid);
+      document.querySelectorAll('#shelfViewToggle button').forEach(b => {
+        b.classList.toggle('active', b.dataset.shelfview === (isGrid ? 'grid' : 'list'));
+      });
+
       if (state.books.length === 0) {
-        els.bookList.innerHTML = '<div style="text-align:center; padding:28px; color:var(--text-muted); font-size:13px;">书架还是空的，点击下方「导入新书」即可永久保存 PDF / EPUB / TXT 并自动记忆阅读进度。</div>';
+        els.bookList.classList.remove('shelf-grid');
+        els.bookList.innerHTML = '<div style="text-align:center; padding:36px 20px; color:var(--text-muted); font-size:13px;">书架还是空的，点击下方「导入新书」即可永久保存 PDF / EPUB / TXT 并自动记忆阅读进度。</div>';
         return;
       }
 
       els.bookList.innerHTML = '';
       state.books.forEach(book => {
         const isCurrent = book.id === state.currentBookId;
-        const div = document.createElement('div');
-        div.className = `book-item${isCurrent ? ' active-book' : ''}`;
+        const pct = book.progressPct || 0;
         const dateStr = new Date(book.updatedAt || Date.now()).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
         const lenStr = (book.textLength || 0).toLocaleString();
-        const cacheBadge = book.hasLocalText === false ? '<span style="color:var(--accent);">☁️ 按需下载</span>' : '';
-        div.innerHTML = `
-          <div class="book-meta">
-            <div class="book-title">${escapeHtml(book.title)}</div>
-            <div class="book-sub">
-              <span>进度 ${book.progressPct || 0}%</span>
-              <span>约 ${lenStr} 字</span>
-              <span>上次：${dateStr}</span>
-              ${cacheBadge}
+        const shortTitle = cleanDisplayBookTitle(book.title);
+        const grad = getBookCoverGradient(book.title);
+
+        if (isGrid) {
+          const card = document.createElement('div');
+          card.className = `shelf-card${isCurrent ? ' active-book' : ''}`;
+          const coverInner = book.cover
+            ? `<img class="shelf-cover-img" src="${book.cover}" alt="${escapeHtml(shortTitle)}" loading="lazy" />`
+            : `<div class="shelf-cover-gen" style="background:${grad};">
+                 <div class="shelf-cover-frame"></div>
+                 <div class="shelf-cover-badge-top">SPEEDREAD</div>
+                 <div class="shelf-cover-title-text">${escapeHtml(shortTitle)}</div>
+                 <div class="shelf-cover-foot"><span>${Math.max(1, Math.round((book.textLength || 0) / 10000))}万字</span><span>${book.hasLocalText === false ? '☁️' : '📖'}</span></div>
+               </div>`;
+
+          card.innerHTML = `
+            <div class="shelf-cover">
+              ${coverInner}
+              ${isCurrent ? '<div class="shelf-reading-pill">正在阅读</div>' : ''}
+              <div class="shelf-cover-actions">
+                <button class="shelf-icon-btn btn-set-cover" title="更换封面">🖼️</button>
+                <button class="shelf-icon-btn del btn-del-book" title="删除本书">✕</button>
+              </div>
+              <div class="shelf-progress-overlay">
+                <div class="shelf-progress-meta">
+                  <span>${pct}%</span>
+                  <span>${book.hasLocalText === false ? '☁️ 云端' : dateStr}</span>
+                </div>
+                <div class="shelf-progress-track">
+                  <div class="shelf-progress-fill" style="width:${pct}%;"></div>
+                </div>
+              </div>
             </div>
-          </div>
-          <div class="book-actions">
-            <button class="primary btn-open-book">${isCurrent ? '继续阅读' : '打开'}</button>
-            <button class="btn-del-book" title="从书架删除">删除</button>
-          </div>
-        `;
-        div.querySelector('.btn-open-book').addEventListener('click', async () => {
-          await loadBook(book);
-          els.bookshelfModal.classList.remove('open');
-        });
-        div.querySelector('.btn-del-book').addEventListener('click', async () => {
-          await dbDeleteBook(book.id);
-          state.books = state.books.filter(b => b.id !== book.id);
-          state.deletedBookIds[book.id] = Date.now();
-          await kvStore.setItem('deleted_book_ids', state.deletedBookIds);
-          if (state.currentBookId === book.id) state.currentBookId = null;
-          renderBookshelf();
-          scheduleCloudPush();
-        });
-        els.bookList.appendChild(div);
+            <div class="shelf-caption">
+              <div class="shelf-caption-title" title="${escapeHtml(book.title)}">${escapeHtml(shortTitle)}</div>
+              <div class="shelf-caption-sub">约 ${lenStr} 字</div>
+            </div>
+          `;
+
+          card.addEventListener('click', async e => {
+            if (e.target.closest('.shelf-cover-actions')) return;
+            await loadBook(book);
+            els.bookshelfModal.classList.remove('open');
+          });
+          card.querySelector('.btn-set-cover').addEventListener('click', e => {
+            e.stopPropagation();
+            triggerCustomCoverUpload(book.id);
+          });
+          card.querySelector('.btn-del-book').addEventListener('click', async e => {
+            e.stopPropagation();
+            if (!confirm(`确定从书架删除《${shortTitle}》吗？`)) return;
+            await dbDeleteBook(book.id);
+            state.books = state.books.filter(b => b.id !== book.id);
+            state.deletedBookIds[book.id] = Date.now();
+            await kvStore.setItem('deleted_book_ids', state.deletedBookIds);
+            if (state.currentBookId === book.id) state.currentBookId = null;
+            renderBookshelf();
+            scheduleCloudPush();
+          });
+          els.bookList.appendChild(card);
+        } else {
+          const div = document.createElement('div');
+          div.className = `book-item${isCurrent ? ' active-book' : ''}`;
+          const cacheBadge = book.hasLocalText === false ? '<span style="color:var(--accent);">☁️ 按需下载</span>' : '';
+          const miniCover = book.cover
+            ? `<div class="list-mini-cover"><img src="${book.cover}" alt="" /></div>`
+            : `<div class="list-mini-cover" style="background:${grad};">${escapeHtml(shortTitle.slice(0, 2))}</div>`;
+          div.innerHTML = `
+            ${miniCover}
+            <div class="book-meta">
+              <div class="book-title">${escapeHtml(book.title)}</div>
+              <div class="book-sub">
+                <span>进度 ${pct}%</span>
+                <span>约 ${lenStr} 字</span>
+                <span>上次：${dateStr}</span>
+                ${cacheBadge}
+              </div>
+            </div>
+            <div class="book-actions">
+              <button class="btn-set-cover" title="更换封面">🖼️</button>
+              <button class="primary btn-open-book">${isCurrent ? '继续阅读' : '打开'}</button>
+              <button class="btn-del-book" title="从书架删除">删除</button>
+            </div>
+          `;
+          div.querySelector('.btn-set-cover').addEventListener('click', () => triggerCustomCoverUpload(book.id));
+          div.querySelector('.btn-open-book').addEventListener('click', async () => {
+            await loadBook(book);
+            els.bookshelfModal.classList.remove('open');
+          });
+          div.querySelector('.btn-del-book').addEventListener('click', async () => {
+            await dbDeleteBook(book.id);
+            state.books = state.books.filter(b => b.id !== book.id);
+            state.deletedBookIds[book.id] = Date.now();
+            await kvStore.setItem('deleted_book_ids', state.deletedBookIds);
+            if (state.currentBookId === book.id) state.currentBookId = null;
+            renderBookshelf();
+            scheduleCloudPush();
+          });
+          els.bookList.appendChild(div);
+        }
       });
     }
 
@@ -3979,6 +4421,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     const openModal = () => {
       pause();
       state.pendingChapters = null;
+      state.pendingCover = null;
       els.bookTitleInput.value = '';
       els.textInput.value = '';
       document.getElementById('importStatus').textContent = '';
@@ -4012,10 +4455,12 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           chunkSize: state.chunkSize,
           wpm: state.wpm,
           tocEntries: state.pendingChapters || null,
+          cover: state.pendingCover || null,
           bookmarks: [],
           updatedAt: Date.now()
         };
         state.pendingChapters = null;
+        state.pendingCover = null;
         await dbSaveBookFull(newBookMeta, val);
         state.books.unshift(newBookMeta);
         await loadBook(newBookMeta);
@@ -4744,6 +5189,28 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       els.bookshelfModal.classList.remove('open');
       openModal();
     });
+    document.querySelectorAll('#shelfViewToggle button').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        state.shelfView = btn.dataset.shelfview === 'list' ? 'list' : 'grid';
+        await kvStore.setItem('shelf_view', state.shelfView);
+        renderBookshelf();
+      });
+    });
+    document.getElementById('coverUploadInput').addEventListener('change', async e => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file || !coverUploadTargetBookId) return;
+      const book = state.books.find(b => b.id === coverUploadTargetBookId);
+      coverUploadTargetBookId = null;
+      if (!book) return;
+      const compressed = await compressImageSourceToCover(file);
+      if (!compressed) return;
+      book.cover = compressed;
+      book.updatedAt = Date.now();
+      await dbSaveBookMeta(book);
+      renderBookshelf();
+      scheduleCloudPush();
+    });
     els.rangeJump.addEventListener('input', e => {
       const pct = Number(e.target.value);
       els.valJumpPct.textContent = `${pct}%`;
@@ -4781,6 +5248,18 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       for (let i = 1; i <= pdf.numPages; i++) {
         onStatus(`正在解析 PDF 第 ${i} / ${pdf.numPages} 页...`);
         const page = await pdf.getPage(i);
+        if (i === 1) {
+          try {
+            const vp0 = page.getViewport({ scale: 1 });
+            const scale = Math.min(220 / vp0.width, 330 / vp0.height, 1.5);
+            const vp = page.getViewport({ scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(vp.width));
+            canvas.height = Math.max(1, Math.round(vp.height));
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+            state.pendingCover = canvas.toDataURL('image/jpeg', 0.72);
+          } catch (e) {}
+        }
         const content = await page.getTextContent();
         let lastY = null;
         let pageText = '';
@@ -4907,6 +5386,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
                 const manifest = {};
                 let navPath = null;
                 let ncxPath = null;
+                let coverPath = null;
+                const coverMetaEl = opfDoc.querySelector('metadata meta[name="cover"]');
+                const coverMetaId = coverMetaEl ? coverMetaEl.getAttribute('content') : null;
 
                 opfDoc.querySelectorAll('manifest > item').forEach(item => {
                   const id = item.getAttribute('id');
@@ -4918,8 +5400,22 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
                     manifest[id] = full;
                     if (/\bnav\b/.test(props)) navPath = full;
                     if (mt === 'application/x-dtbncx+xml' || full.toLowerCase().endsWith('.ncx')) ncxPath = full;
+                    if (/\bcover-image\b/.test(props) || (coverMetaId && id === coverMetaId)) {
+                      coverPath = full;
+                    }
                   }
                 });
+
+                if (!coverPath) {
+                  const guessCover = Object.keys(zip.files).find(p => /(^|\/)cover[^/]*\.(jpe?g|png|webp)$/i.test(p) && !zip.files[p].dir);
+                  if (guessCover) coverPath = guessCover;
+                }
+                if (coverPath && zip.file(coverPath)) {
+                  try {
+                    const coverBlob = await zip.file(coverPath).async('blob');
+                    state.pendingCover = await compressImageSourceToCover(coverBlob);
+                  } catch (e) {}
+                }
 
                 opfDoc.querySelectorAll('spine > itemref').forEach(ref => {
                   const p = manifest[ref.getAttribute('idref')];
@@ -5462,6 +5958,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         if (savedDeleted && typeof savedDeleted === 'object') {
           state.deletedBookIds = savedDeleted;
         }
+
+        const savedShelfView = await kvStore.getItem('shelf_view');
+        if (savedShelfView === 'list' || savedShelfView === 'grid') state.shelfView = savedShelfView;
 
         const savedNotes = await kvStore.getItem('speedread_notes_v1');
         if (Array.isArray(savedNotes)) {
