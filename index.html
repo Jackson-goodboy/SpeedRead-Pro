@@ -1107,15 +1107,379 @@
         font-size: 12px;
       }
     }
+  
+    /* === Book Title Displays (Every Reading View) === */
+    .topbar-book-crumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 240px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .topbar-book-crumb:hover {
+      border-color: var(--border);
+      background: var(--surface);
+    }
+    .topbar-book-crumb-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .brand-sep {
+      color: var(--text-muted);
+      font-weight: 400;
+      opacity: 0.65;
+    }
+
+    .reader-book-header {
+      text-align: center;
+      margin-bottom: 32px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    }
+    .reader-book-title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .reader-book-meta {
+      margin-top: 6px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+    }
+
+    .rsvp-book-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      display: inline-block;
+      max-width: 90%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* === UI Skin Switcher Cards === */
+    .ui-skin-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .ui-skin-card {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      padding: 9px 10px;
+      border-radius: 11px;
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      text-align: left;
+      transition: all 0.18s ease;
+    }
+    .ui-skin-card:hover {
+      border-color: var(--accent);
+      background: var(--surface);
+    }
+    .ui-skin-card.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .ui-skin-swatch {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      width: 100%;
+    }
+    .ui-swatch-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1px solid rgba(128, 128, 128, 0.35);
+      flex-shrink: 0;
+    }
+    .ui-skin-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .ui-skin-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    /* === SKIN 1: Apple Books 极简留白风 === */
+    body[data-ui="apple"] {
+      --bg: #faf7f0;
+      --surface: #ffffff;
+      --surface-2: #f1ece0;
+      --text: #1c1917;
+      --text-muted: #78716c;
+      --border: #e7e1d3;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.12);
+      --accent-strong: rgba(37, 99, 235, 0.22);
+      --hl-bg: rgba(56, 189, 248, 0.20);
+      --hl-edge: rgba(37, 99, 235, 0.45);
+      --pointer-color: #2563eb;
+      --shadow: 0 12px 36px rgba(28, 25, 23, 0.08);
+    }
+    body[data-ui="apple"] .topbar {
+      background: color-mix(in srgb, var(--bg) 84%, transparent);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+    }
+    body[data-ui="apple"] .reader-container {
+      max-width: min(740px, 100%);
+    }
+    body[data-ui="apple"] .reader-book-header {
+      margin-bottom: 36px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+    }
+    body[data-ui="apple"] .reader-book-title {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+    body[data-ui="apple"] .dock {
+      background: color-mix(in srgb, var(--surface) 84%, transparent);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+      border-radius: 26px !important;
+      box-shadow: 0 14px 40px rgba(15, 23, 42, 0.10);
+    }
+    body[data-ui="apple"] .topbar-actions button {
+      border-radius: 999px;
+      border-color: color-mix(in srgb, var(--border) 80%, transparent);
+      background: color-mix(in srgb, var(--surface) 75%, transparent);
+    }
+    body[data-ui="apple"] .topbar-actions button.primary {
+      background: var(--text);
+      color: var(--bg);
+      border-color: var(--text);
+    }
+
+    /* === SKIN 2: Readwise Reader 现代效率风 === */
+    body[data-ui="readwise"] {
+      --bg: #f5f7fa;
+      --surface: #ffffff;
+      --surface-2: #edf0f5;
+      --text: #111827;
+      --text-muted: #6b7280;
+      --border: #e5e7eb;
+      --accent: #d97706;
+      --accent-soft: rgba(245, 158, 11, 0.15);
+      --accent-strong: rgba(245, 158, 11, 0.28);
+      --hl-bg: rgba(251, 191, 36, 0.30);
+      --hl-edge: rgba(217, 119, 6, 0.72);
+      --pointer-color: #d97706;
+      --shadow: 0 4px 20px rgba(17, 24, 39, 0.06);
+    }
+    body[data-ui="readwise"] .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    body[data-ui="readwise"] .brand-badge {
+      background: #111827;
+      border-radius: 7px;
+    }
+    body[data-ui="readwise"] .reader-container {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 40px 48px 100px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+      max-width: min(820px, 100%);
+    }
+    body[data-ui="readwise"] .reader-book-header {
+      text-align: left;
+      margin-bottom: 26px;
+      padding-bottom: 14px;
+    }
+    body[data-ui="readwise"] .reader-book-title {
+      font-size: 15px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+    body[data-ui="readwise"] .dock {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px !important;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+    }
+
+    /* === SKIN 3: 精装书刊 Editorial 印刷风 === */
+    body[data-ui="editorial"] {
+      --bg: #f4efe6;
+      --surface: #fbf8f1;
+      --surface-2: #eae2d3;
+      --text: #221d17;
+      --text-muted: #7a6f62;
+      --border: #dcd2c0;
+      --accent: #b45309;
+      --accent-soft: rgba(180, 83, 9, 0.12);
+      --accent-strong: rgba(180, 83, 9, 0.24);
+      --hl-bg: rgba(194, 65, 12, 0.14);
+      --hl-edge: rgba(185, 28, 28, 0.65);
+      --pointer-color: #c2410c;
+      --shadow: 0 8px 24px rgba(34, 29, 23, 0.07);
+    }
+    body[data-ui="editorial"] .reader-text:not(.dyslexic-font) {
+      font-family: var(--font-serif);
+      line-height: 2.15;
+    }
+    body[data-ui="editorial"] .reader-book-header {
+      border-bottom: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+      margin-bottom: 34px;
+      padding-bottom: 14px;
+    }
+    body[data-ui="editorial"] .reader-book-title {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    body[data-ui="editorial"] .topbar {
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    }
+    body[data-ui="editorial"] .brand-badge {
+      background: #9a3412;
+    }
+    body[data-ui="editorial"] .dock {
+      background: color-mix(in srgb, var(--surface) 94%, transparent);
+      border: 1px solid var(--border);
+      border-radius: 999px !important;
+    }
+
+    /* === SKIN 4: 深夜护眼 OLED 极光风 === */
+    body[data-ui="oled"] {
+      --bg: #080a0f;
+      --surface: #111520;
+      --surface-2: #1b2232;
+      --text: #edf2f7;
+      --text-muted: #8b98b0;
+      --border: rgba(148, 163, 184, 0.16);
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.18);
+      --accent-strong: rgba(56, 189, 248, 0.34);
+      --hl-bg: rgba(56, 189, 248, 0.22);
+      --hl-edge: rgba(56, 189, 248, 0.85);
+      --pointer-color: #38bdf8;
+      --shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+    }
+    body[data-ui="oled"] .topbar {
+      background: rgba(14, 18, 28, 0.82);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    body[data-ui="oled"] .brand-badge {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    }
+    body[data-ui="oled"] .reader-text.pointer-highlight .chunk.is-current {
+      box-shadow: 0 0 0 3px var(--hl-bg), 0 0 18px rgba(56, 189, 248, 0.22), inset 0 -2px 0 var(--hl-edge);
+    }
+    body[data-ui="oled"] .dock {
+      background: rgba(17, 21, 32, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 24px !important;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+    }
+
+    /* Allow manual dark/light/paper override even when using any UI skin */
+    body[data-ui][data-theme="dark"] {
+      --bg: #0c1017;
+      --surface: #151b26;
+      --surface-2: #1f2736;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --border: #2c3547;
+    }
+    body[data-ui="oled"][data-theme="dark"] {
+      --bg: #080a0f;
+      --surface: #111520;
+      --surface-2: #1b2232;
+      --text: #edf2f7;
+      --text-muted: #8b98b0;
+      --border: rgba(148, 163, 184, 0.16);
+    }
+    body[data-ui][data-theme="paper"] {
+      --bg: #f8f4ec;
+      --surface: #ffffff;
+      --surface-2: #ede7da;
+      --text: #1f1c18;
+      --text-muted: #70685e;
+      --border: #dfd7c7;
+    }
+    body[data-ui="apple"][data-theme="paper"] { --bg: #faf7f0; }
+    body[data-ui="editorial"][data-theme="paper"] { --bg: #f4efe6; --surface: #fbf8f1; }
+    body[data-ui][data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-2: #edf1f6;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+    }
+
+    @media (max-width: 900px) {
+      .topbar-book-crumb {
+        max-width: 170px;
+        font-size: 12px;
+        padding: 3px 8px;
+      }
+      body[data-ui="readwise"] .reader-container {
+        padding: 22px 18px 90px;
+        border-radius: 12px;
+      }
+      .reader-book-title {
+        font-size: 18px;
+      }
+    }
+
   </style>
 </head>
-<body data-theme="paper">
+<body data-ui="apple" data-theme="paper">
   <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
 
   <header class="topbar">
     <div class="brand">
       <div class="brand-badge">SR</div>
-      <span>SpeedRead Pro</span>
+      <span class="desktop-only">SpeedRead Pro</span>
+      <span class="brand-sep">›</span>
+      <button id="topbarBookBtn" class="topbar-book-crumb" title="当前阅读书籍（点击切换书架）">
+        <span>📖</span>
+        <span id="topbarBookTitle" class="topbar-book-crumb-text">中文速读示例</span>
+      </button>
     </div>
 
     <div class="stats-bar">
@@ -1127,6 +1491,7 @@
 
     <div class="topbar-actions">
       <button id="btnMobileSettings" class="primary">⚙ 设置</button>
+      <button id="btnUiSkinQuick" title="一键切换 4 套阅读界面风格">🎨 界面</button>
       <button id="btnEyeWarmup">👁 眼球热身</button>
       <button id="btnSearch">搜索</button>
       <button id="btnToc">目录</button>
@@ -1323,7 +1688,43 @@
 
       <!-- Appearance -->
       <div class="panel-group">
-        <div class="panel-title">排版与主题</div>
+        <div class="panel-title">界面风格 (4 套 UI 随时切换)</div>
+        <div class="ui-skin-grid" id="uiSkinGrid">
+          <button class="ui-skin-card active" data-uiskin="apple">
+            <div class="ui-skin-swatch">
+              <span class="ui-swatch-dot" style="background:#faf7f0;"></span>
+              <span class="ui-swatch-dot" style="background:#38bdf8;"></span>
+              <span class="ui-skin-name">Apple 极简</span>
+            </div>
+            <div class="ui-skin-desc">暖纸大留白 · 毛玻璃浮层</div>
+          </button>
+          <button class="ui-skin-card" data-uiskin="readwise">
+            <div class="ui-skin-swatch">
+              <span class="ui-swatch-dot" style="background:#ffffff;"></span>
+              <span class="ui-swatch-dot" style="background:#f59e0b;"></span>
+              <span class="ui-skin-name">Readwise 效率</span>
+            </div>
+            <div class="ui-skin-desc">白纸卡片 · 琥珀金高亮</div>
+          </button>
+          <button class="ui-skin-card" data-uiskin="editorial">
+            <div class="ui-skin-swatch">
+              <span class="ui-swatch-dot" style="background:#f4efe6;"></span>
+              <span class="ui-swatch-dot" style="background:#c2410c;"></span>
+              <span class="ui-skin-name">精装印刷</span>
+            </div>
+            <div class="ui-skin-desc">书刊衬线 · 朱红细线</div>
+          </button>
+          <button class="ui-skin-card" data-uiskin="oled">
+            <div class="ui-skin-swatch">
+              <span class="ui-swatch-dot" style="background:#080a0f;"></span>
+              <span class="ui-swatch-dot" style="background:#38bdf8;"></span>
+              <span class="ui-skin-name">深夜 OLED</span>
+            </div>
+            <div class="ui-skin-desc">纯黑护眼 · 青蓝柔光</div>
+          </button>
+        </div>
+
+        <div class="panel-title" style="margin-top:6px;">配色微调与排版</div>
         <div class="segmented" id="themeSegment">
           <button data-theme="paper" class="active">护眼纸色</button>
           <button data-theme="dark">深色专注</button>
@@ -1359,12 +1760,17 @@
       <!-- RSVP View -->
       <div class="rsvp-card" id="rsvpCard">
         <div class="rsvp-guides"></div>
+        <div class="rsvp-book-title" id="rsvpBookTitle">📖 中文速读示例</div>
         <div class="rsvp-chunk" id="rsvpChunk">准备开始速读</div>
         <div class="rsvp-context" id="rsvpContext">按 Space 开始，眼睛保持注视红线中心</div>
       </div>
 
       <!-- Full Text Guided Scroll View -->
       <div class="reader-container" id="readerContainer">
+        <div class="reader-book-header" id="readerBookHeader">
+          <div class="reader-book-title" id="readerBookTitle">中文速读示例</div>
+          <div class="reader-book-meta" id="readerBookMeta">第 1 / 1 页 · 0%</div>
+        </div>
         <div class="floating-pointer" id="floatingPointer"></div>
         <article class="reader-text pointer-highlight show-chunk-guides" id="readerText"></article>
       </div>
@@ -1606,6 +2012,53 @@
     </div>
   </div>
 
+  <!-- UI Skin Quick Picker Modal -->
+  <div class="modal-backdrop" id="uiSkinModal">
+    <div class="modal" style="max-width:520px;">
+      <div class="modal-header">
+        <h3>🎨 选择阅读界面风格</h3>
+        <button id="btnCloseUiSkin">关闭</button>
+      </div>
+      <div class="ui-skin-grid" id="uiSkinModalGrid">
+        <button class="ui-skin-card active" data-uiskin="apple">
+          <div class="ui-skin-swatch">
+            <span class="ui-swatch-dot" style="background:#faf7f0;"></span>
+            <span class="ui-swatch-dot" style="background:#38bdf8;"></span>
+            <span class="ui-skin-name">方案 1 · Apple 极简</span>
+          </div>
+          <div class="ui-skin-desc">暖米纸色 + 大留白 + 毛玻璃胶囊控制栏</div>
+        </button>
+        <button class="ui-skin-card" data-uiskin="readwise">
+          <div class="ui-skin-swatch">
+            <span class="ui-swatch-dot" style="background:#ffffff;"></span>
+            <span class="ui-swatch-dot" style="background:#f59e0b;"></span>
+            <span class="ui-skin-name">方案 2 · Readwise 效率</span>
+          </div>
+          <div class="ui-skin-desc">现代白纸卡片 + 极细边框 + 琥珀金高亮</div>
+        </button>
+        <button class="ui-skin-card" data-uiskin="editorial">
+          <div class="ui-skin-swatch">
+            <span class="ui-swatch-dot" style="background:#f4efe6;"></span>
+            <span class="ui-swatch-dot" style="background:#c2410c;"></span>
+            <span class="ui-skin-name">方案 3 · 精装印刷</span>
+          </div>
+          <div class="ui-skin-desc">象牙纸张 + 书刊衬线页眉 + 朱红细线</div>
+        </button>
+        <button class="ui-skin-card" data-uiskin="oled">
+          <div class="ui-skin-swatch">
+            <span class="ui-swatch-dot" style="background:#080a0f;"></span>
+            <span class="ui-swatch-dot" style="background:#38bdf8;"></span>
+            <span class="ui-skin-name">方案 4 · 深夜 OLED</span>
+          </div>
+          <div class="ui-skin-desc">纯黑护眼底色 + 半透明悬浮栏 + 青蓝柔光</div>
+        </button>
+      </div>
+      <div class="modal-footer">
+        <span style="font-size:12px; color:var(--text-muted);">切换即时生效并自动记住，也可以在「⚙ 设置」中继续微调配色与字体。</span>
+      </div>
+    </div>
+  </div>
+
   <script>
     // --- Sample Texts ---
     const SAMPLE_ZH = `为什么大多数人的阅读速度长期停留在每分钟两百到三百字？认知心理学研究发现，制约阅读效率的两个最大习惯是“默读（Subvocalization）”和“回视（Regression）”。
@@ -1662,6 +2115,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       maskRead: false,
       visualBeat: true,
       audioBeat: false,
+      uiSkin: 'apple',     // 'apple' | 'readwise' | 'editorial' | 'oled'
+      colorTheme: 'paper', // 'paper' | 'dark' | 'light'
       dyslexicFont: true,
       fontSize: 22,
       timerId: null,
@@ -2856,6 +3311,69 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       const mins = Math.floor(remainingSec / 60);
       const secs = remainingSec % 60;
       els.statEta.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
+      updateBookTitleUI(pos.pIndex, pct);
+    }
+
+    function updateBookTitleUI(pIndex = 0, pct = 0) {
+      const title = state.currentBookTitle || '未命名书籍';
+      const topEl = document.getElementById('topbarBookTitle');
+      const headerEl = document.getElementById('readerBookTitle');
+      const metaEl = document.getElementById('readerBookMeta');
+      const rsvpTitleEl = document.getElementById('rsvpBookTitle');
+      const totalPages = typeof getTotalPages === 'function' ? getTotalPages() : 1;
+      const curPage = typeof getCharsPerPage === 'function'
+        ? Math.max(1, Math.floor(((state.paraCharOffsets && state.paraCharOffsets[pIndex]) || 0) / getCharsPerPage()) + 1)
+        : 1;
+
+      if (topEl) topEl.textContent = title;
+      if (headerEl) headerEl.textContent = title;
+      if (metaEl) metaEl.textContent = `第 ${curPage} / ${totalPages} 页 · ${pct}%`;
+      if (rsvpTitleEl) rsvpTitleEl.textContent = `📖 ${title} · 第 ${curPage}/${totalPages} 页 (${pct}%)`;
+      document.title = `${title} — SpeedRead Pro`;
+    }
+
+    const UI_SKIN_DEFAULT_THEME = {
+      apple: 'paper',
+      readwise: 'light',
+      editorial: 'paper',
+      oled: 'dark'
+    };
+
+    const UI_SKIN_THEME_COLOR = {
+      apple: '#faf7f0',
+      readwise: '#f5f7fa',
+      editorial: '#f4efe6',
+      oled: '#080a0f'
+    };
+
+    async function applyUiSkin(skin, { syncTheme = true, persist = true } = {}) {
+      const valid = ['apple', 'readwise', 'editorial', 'oled'].includes(skin) ? skin : 'apple';
+      state.uiSkin = valid;
+      document.body.setAttribute('data-ui', valid);
+
+      if (syncTheme) {
+        const mappedTheme = UI_SKIN_DEFAULT_THEME[valid] || 'paper';
+        state.colorTheme = mappedTheme;
+        document.body.setAttribute('data-theme', mappedTheme);
+        document.querySelectorAll('#themeSegment button').forEach(b => {
+          b.classList.toggle('active', b.dataset.theme === mappedTheme);
+        });
+      }
+
+      document.querySelectorAll('.ui-skin-card').forEach(card => {
+        card.classList.toggle('active', card.dataset.uiskin === valid);
+      });
+
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', state.colorTheme === 'dark' ? '#080a0f' : (UI_SKIN_THEME_COLOR[valid] || '#faf7f0'));
+      }
+
+      if (persist) {
+        await kvStore.setItem('ui_skin', state.uiSkin);
+        await kvStore.setItem('color_theme', state.colorTheme);
+      }
+      updateHighlight(false);
     }
 
     // --- Anti-Subvocalization Beat (Visual + Optional Soft Click) ---
@@ -3168,13 +3686,46 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       updateHighlight(false);
     });
 
-    bindSegmented('themeSegment', 'theme', theme => {
+    bindSegmented('themeSegment', 'theme', async theme => {
+      state.colorTheme = theme;
       document.body.setAttribute('data-theme', theme);
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', theme === 'dark' ? '#080a0f' : (theme === 'light' ? '#f6f8fa' : '#faf7f0'));
+      }
+      await kvStore.setItem('color_theme', theme);
+    });
+
+    // UI Skin switchers (sidebar + quick modal)
+    document.querySelectorAll('.ui-skin-card').forEach(card => {
+      card.addEventListener('click', () => {
+        applyUiSkin(card.dataset.uiskin, { syncTheme: true, persist: true });
+      });
+    });
+
+    const uiSkinModal = document.getElementById('uiSkinModal');
+    document.getElementById('btnUiSkinQuick').addEventListener('click', () => {
+      uiSkinModal.classList.add('open');
+    });
+    document.getElementById('btnCloseUiSkin').addEventListener('click', () => {
+      uiSkinModal.classList.remove('open');
+    });
+    uiSkinModal.addEventListener('click', e => {
+      if (e.target === uiSkinModal) uiSkinModal.classList.remove('open');
+    });
+
+    // Clicking book title breadcrumb opens Bookshelf
+    document.getElementById('topbarBookBtn').addEventListener('click', async () => {
+      await saveCurrentBookProgress();
+      renderBookshelf();
+      els.bookshelfModal.classList.add('open');
     });
 
     // Samples & Zen mode
     document.getElementById('btnSampleZh').addEventListener('click', () => {
       pause();
+      state.currentBookId = null;
+      state.currentBookTitle = '中文速读示例';
       state.rawText = SAMPLE_ZH;
       state.currentIndex = 0;
       renderReader();
@@ -3182,6 +3733,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
     document.getElementById('btnSampleEn').addEventListener('click', () => {
       pause();
+      state.currentBookId = null;
+      state.currentBookTitle = 'English SpeedRead Sample';
       state.rawText = SAMPLE_EN;
       state.currentIndex = 0;
       renderReader();
@@ -3739,6 +4292,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     });
     document.getElementById('btnCloseSync').addEventListener('click', () => {
       els.syncModal.classList.remove('open');
+          document.getElementById('uiSkinModal').classList.remove('open');
     });
     els.gdriveClientIdInput.addEventListener('change', async e => {
       gdriveState.clientId = e.target.value.trim();
@@ -4456,7 +5010,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
     // Keyboard shortcuts
     window.addEventListener('keydown', e => {
-      if (els.inputModal.classList.contains('open') || els.bookshelfModal.classList.contains('open') || els.tocModal.classList.contains('open') || els.searchModal.classList.contains('open') || els.bookmarkModal.classList.contains('open') || els.syncModal.classList.contains('open')) {
+      if (els.inputModal.classList.contains('open') || els.bookshelfModal.classList.contains('open') || els.tocModal.classList.contains('open') || els.searchModal.classList.contains('open') || els.bookmarkModal.classList.contains('open') || els.syncModal.classList.contains('open') || document.getElementById('uiSkinModal').classList.contains('open')) {
         if (e.key === 'Escape') {
           closeModal();
           els.bookshelfModal.classList.remove('open');
@@ -4660,6 +5214,17 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
         const savedDyslexic = await kvStore.getItem('dyslexic_font');
         if (savedDyslexic !== null) state.dyslexicFont = Boolean(savedDyslexic);
+
+        const savedSkin = (await kvStore.getItem('ui_skin')) || 'apple';
+        const savedTheme = await kvStore.getItem('color_theme');
+        await applyUiSkin(savedSkin, { syncTheme: !savedTheme, persist: false });
+        if (savedTheme) {
+          state.colorTheme = savedTheme;
+          document.body.setAttribute('data-theme', savedTheme);
+          document.querySelectorAll('#themeSegment button').forEach(b => {
+            b.classList.toggle('active', b.dataset.theme === savedTheme);
+          });
+        }
 
         const savedWarmup = await kvStore.getItem('warmup_speed');
         if (savedWarmup !== null) {
