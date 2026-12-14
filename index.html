@@ -3026,9 +3026,40 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       return tokens;
     }
 
+    function repairGluedHeadings(raw) {
+      let s = String(raw || '').replace(/\r\n/g, '\n');
+      // Split glued "目录" / "Contents" directly followed by a chapter or episode
+      s = s.replace(/(^|\n)\s*(目录|总目录|章节目录|Contents|Table of Contents)(?=\s*(?:Season|Episode|Chapter|Part|S\d{1,2}E\d{1,2}|第[零一二三四五六七八九十百千万两0-9]+[季章回节集部]|前言|序言))/gi, '$1$2\n');
+      // Split glued "Season X, Episode Y" / "Season X Episode Y" when stuck after previous entry
+      s = s.replace(/([^\n])(?=(?:Season\s*\d+\s*,?\s*Episode\s*\d+))/gi, '$1\n');
+      // Split glued standalone "Episode X" (when not preceded by "Season X, ")
+      s = s.replace(/([^\n,\s])\s*(?=Episode\s*\d+(?:\s*[:：]|\s+[A-Z]|[\u4e00-\u9fff]))/gi, '$1\n');
+      // Split glued "S01E01" when followed by a title (not when immediately followed by " Season X, Episode Y")
+      s = s.replace(/([^\n])(?=S\d{2}E\d{2}(?!\s*Season\s*\d+))/g, '$1\n');
+      // Split glued Chinese chapter/episode headers when stuck onto end of another TOC entry
+      s = s.replace(/([\u4e00-\u9fffA-Za-z0-9])(?=第[零一二三四五六七八九十百千万两0-9]+[章回卷部篇](?:\s|[:：]|[\u4e00-\u9fff]))/g, (m, prev, offset, full) => {
+        const before = full.slice(Math.max(0, offset - 30), offset + 1);
+        if (/Season|Episode|S\d{2}E\d{2}/i.test(before)) return m;
+        return prev + '\n';
+      });
+      return s;
+    }
+
+    function looksLikeStandaloneLine(line) {
+      if (!line) return true;
+      if (/^#{1,6}\s+/.test(line)) return true;
+      if (/^(目录|总目录|章节目录|前言|序言|自序|后记|尾声|结语|附录|主要演员简介|Contents|Table of Contents|Prologue|Epilogue|Note|Theme)/i.test(line)) return true;
+      if (/^(Season|Episode|Chapter|Part|Section|Book|Act)\s*\d+/i.test(line)) return true;
+      if (/^S\d{1,2}E\d{1,2}\b/i.test(line)) return true;
+      if (/^第[零一二三四五六七八九十百千万两0-9]+[季章回节卷部篇集]/.test(line)) return true;
+      // Script / dialogue speaker line like "Phil:" or "Claire："
+      if (/^[A-Za-z\u4e00-\u9fff][A-Za-z\u4e00-\u9fff\s]{0,16}[:：]\s*/.test(line)) return true;
+      return false;
+    }
+
     function prepareBookParagraphs(text) {
-      // Unwrap artificial hard line breaks from PDF/EPUB while preserving real paragraph breaks & headings
-      const rawLines = text.replace(/\r\n/g, '\n').split('\n');
+      const repaired = repairGluedHeadings(text);
+      const rawLines = repaired.split('\n');
       const paragraphs = [];
       let current = '';
       const endPunctRe = /[。！？.!?;；:：”’"」』》）\)]$/;
@@ -3042,24 +3073,26 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           }
           continue;
         }
-        // Keep Markdown headings and short standalone titles on their own paragraph
-        if (/^#{1,6}\s+/.test(line)) {
-          if (current) {
-            paragraphs.push(current);
-            current = '';
-          }
-          paragraphs.push(line);
-          continue;
-        }
+
+        const curStandalone = looksLikeStandaloneLine(current);
+        const nextStandalone = looksLikeStandaloneLine(line);
+        // Only unwrap genuine mid-sentence PDF line wraps (long prose lines without terminal punctuation)
+        const minWrapLen = isCJK(current) ? 38 : 62;
+        const shouldUnwrap =
+          current &&
+          !curStandalone &&
+          !nextStandalone &&
+          current.length >= minWrapLen &&
+          !endPunctRe.test(current);
+
         if (!current) {
           current = line;
-        } else if (endPunctRe.test(current)) {
-          paragraphs.push(current);
-          current = line;
-        } else {
-          // Merge wrapped line into current paragraph
+        } else if (shouldUnwrap) {
           const needSpace = !(isCJK(current.slice(-1)) || isCJK(line[0]));
           current += (needSpace ? ' ' : '') + line;
+        } else {
+          paragraphs.push(current);
+          current = line;
         }
       }
       if (current) paragraphs.push(current);
@@ -3084,6 +3117,21 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         .replace(/[\s：:，,。！!？?；;、·—\-…（）()\[\]【】《》“”"‘’'.]/g, '');
     }
 
+    function extractCanonicalEpisodeKey(str) {
+      const s = String(str || '');
+      let m = s.match(/Season\s*(\d+)\s*,?\s*Episode\s*(\d+)/i);
+      if (m) return `s${Number(m[1])}e${Number(m[2])}`;
+      m = s.match(/S(\d{1,2})E(\d{1,2})/i);
+      if (m) return `s${Number(m[1])}e${Number(m[2])}`;
+      m = s.match(/第\s*(\d+)\s*季\s*第\s*(\d+)\s*集/);
+      if (m) return `s${Number(m[1])}e${Number(m[2])}`;
+      m = s.match(/^\s*Episode\s*(\d+)\b/i);
+      if (m) return `ep${Number(m[1])}`;
+      m = s.match(/^\s*Season\s*(\d+)\b/i);
+      if (m && !/Episode/i.test(s)) return `season${Number(m[1])}`;
+      return '';
+    }
+
     function detectInlineTocLinks() {
       const paras = state.paragraphs;
       const targets = new Map();
@@ -3092,21 +3140,27 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         return;
       }
 
-      // 1. Index all short paragraphs across the book for O(1) exact normalized lookup
+      // 1. Index all short paragraphs across the book for O(1) exact & episode-key lookup
       const normToIndices = new Map();
+      const epKeyToIndices = new Map();
       const shortParaNorms = new Array(paras.length);
+      const shortParaEpKeys = new Array(paras.length);
       for (let i = 0; i < paras.length; i++) {
         const p = paras[i];
-        if (p.length >= 2 && p.length <= 80) {
+        if (p.length >= 2 && p.length <= 120) {
           const n = normalizeHeadingForMatch(p);
           if (n.length >= 2) {
             shortParaNorms[i] = n;
             let arr = normToIndices.get(n);
-            if (!arr) {
-              arr = [];
-              normToIndices.set(n, arr);
-            }
+            if (!arr) { arr = []; normToIndices.set(n, arr); }
             arr.push(i);
+          }
+          const epKey = extractCanonicalEpisodeKey(p);
+          if (epKey) {
+            shortParaEpKeys[i] = epKey;
+            let earr = epKeyToIndices.get(epKey);
+            if (!earr) { earr = []; epKeyToIndices.set(epKey, earr); }
+            earr.push(i);
           }
         }
       }
@@ -3120,16 +3174,20 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         const n = shortParaNorms[i];
         if (!n || !TOC_HEADER_NORMS.has(n)) continue;
         const seenInToc = new Set();
+        const seenEpKeysInToc = new Set();
         let missStreak = 0;
-        for (let j = i + 1; j < Math.min(paras.length, i + 300); j++) {
+        for (let j = i + 1; j < Math.min(paras.length, i + 500); j++) {
           if (paras[j].length > 140) break;
           const nj = shortParaNorms[j];
-          // Stop immediately once the body starts repeating an earlier TOC entry (e.g., "前言")
-          if (nj && seenInToc.has(nj)) break;
+          const ek = shortParaEpKeys[j];
+          // Stop immediately once the body starts repeating an earlier TOC entry (by norm or episode key)
+          if ((nj && seenInToc.has(nj)) || (ek && seenEpKeysInToc.has(ek))) break;
           tocZoneFlags[j] = 1;
           if (nj) seenInToc.add(nj);
+          if (ek) seenEpKeysInToc.add(ek);
           const hits = nj ? normToIndices.get(nj) : null;
-          const hasLater = hits && hits.some(idx => idx >= j + 3);
+          const ehits = ek ? epKeyToIndices.get(ek) : null;
+          const hasLater = (hits && hits.some(idx => idx >= j + 3)) || (ehits && ehits.some(idx => idx >= j + 3));
           if (hasLater) {
             missStreak = 0;
           } else {
@@ -3196,6 +3254,19 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           if (targetIdx < 0) {
             for (const idx of hits) {
               if (idx >= i + 15) {
+                targetIdx = idx;
+                break;
+              }
+            }
+          }
+        }
+
+        // Canonical episode key match (e.g. "Season 1, Episode 4..." -> "S01E04" or "Season 1, Episode 4")
+        if (targetIdx < 0 && shortParaEpKeys[i]) {
+          const ehits = epKeyToIndices.get(shortParaEpKeys[i]);
+          if (ehits) {
+            for (const idx of ehits) {
+              if (idx >= i + 3 && !tocZoneFlags[idx]) {
                 targetIdx = idx;
                 break;
               }
@@ -3971,7 +4042,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     function updateBookTitleUI(pIndex = 0, pct = 0) {
-      const title = state.currentBookTitle || '未命名书籍';
+      const title = cleanDisplayBookTitle(state.currentBookTitle || '未命名书籍');
       const topEl = document.getElementById('topbarBookTitle');
       const headerEl = document.getElementById('readerBookTitle');
       const metaEl = document.getElementById('readerBookMeta');
@@ -5317,6 +5388,33 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       return pages.join('\n\n');
     }
 
+    function extractStructuredTextFromHtml(root) {
+      if (!root) return '';
+      const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'TR', 'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'DT', 'DD', 'PRE']);
+      const parts = [];
+      function walk(node) {
+        if (!node) return;
+        if (node.nodeType === 3) {
+          parts.push(node.nodeValue);
+          return;
+        }
+        if (node.nodeType !== 1) return;
+        const tag = node.tagName;
+        if (tag === 'BR') {
+          parts.push('\n');
+          return;
+        }
+        const isBlock = BLOCK_TAGS.has(tag);
+        if (isBlock) parts.push('\n');
+        for (let c = node.firstChild; c; c = c.nextSibling) {
+          walk(c);
+        }
+        if (isBlock) parts.push('\n');
+      }
+      walk(root);
+      return parts.join('').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    }
+
     function resolveZipPath(baseDir, relPath) {
       if (!relPath) return '';
       const raw = decodeURIComponent(relPath.split('#')[0]).replace(/^\/+/, '');
@@ -5518,7 +5616,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
             doc.querySelectorAll('script, style, nav').forEach(el => el.remove());
 
             fileStartOffset[p] = accChars;
-            const text = (doc.body ? (doc.body.innerText || doc.body.textContent) : '').trim();
+            const text = extractStructuredTextFromHtml(doc.body);
 
             // Resolve #fragment anchor offsets inside this chapter if needed by TOC
             const neededFrags = rawToc.filter(t => t.filePath === p && t.fragment);
