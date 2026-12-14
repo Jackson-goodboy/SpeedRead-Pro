@@ -1466,6 +1466,40 @@
       }
     }
 
+  
+    /* === Clickable In-Book TOC Entries === */
+    .inline-toc-link {
+      cursor: pointer;
+      padding: 6px 12px;
+      margin-left: -12px;
+      margin-right: -12px;
+      border-radius: 10px;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+    .inline-toc-link:hover {
+      background: var(--accent-soft);
+    }
+    .inline-toc-link .chunk {
+      cursor: pointer;
+    }
+    .inline-toc-badge {
+      display: inline-block;
+      margin-left: 10px;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      vertical-align: middle;
+      user-select: none;
+      -webkit-user-select: none;
+      opacity: 0.85;
+    }
+    .inline-toc-link:hover .inline-toc-badge {
+      opacity: 1;
+    }
+
   </style>
 </head>
 <body data-ui="apple" data-theme="paper">
@@ -2088,6 +2122,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       deletedBookIds: {},  // { [bookId]: deletedAtTimestamp }
       bookmarks: [],       // [{ id, chunkIndex, pct, snippet, note, createdAt }]
       toc: [],             // [{ title, pIndex, pct }]
+      inlineTocTargets: new Map(), // tocPIndex -> targetBodyPIndex
       pendingChapters: null, // optional chapter markers from EPUB/PDF import
       rawText: SAMPLE_ZH,
       paragraphs: [],
@@ -2596,6 +2631,154 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       state.paragraphs = paragraphs;
       state.paraCharOffsets = offsets;
       state.totalChars = Math.max(1, acc);
+      detectInlineTocLinks();
+    }
+
+    function normalizeHeadingForMatch(str) {
+      return String(str || '')
+        .replace(/^#{1,6}\s+/, '')
+        .replace(/[.\s·…_-]+\d+\s*$/, '')
+        .toLowerCase()
+        .replace(/[\s：:，,。！!？?；;、·—\-…（）()\[\]【】《》“”"‘’'.]/g, '');
+    }
+
+    function detectInlineTocLinks() {
+      const paras = state.paragraphs;
+      const targets = new Map();
+      if (!paras || paras.length < 8) {
+        state.inlineTocTargets = targets;
+        return;
+      }
+
+      // 1. Index all short paragraphs across the book for O(1) exact normalized lookup
+      const normToIndices = new Map();
+      const shortParaNorms = new Array(paras.length);
+      for (let i = 0; i < paras.length; i++) {
+        const p = paras[i];
+        if (p.length >= 2 && p.length <= 80) {
+          const n = normalizeHeadingForMatch(p);
+          if (n.length >= 2) {
+            shortParaNorms[i] = n;
+            let arr = normToIndices.get(n);
+            if (!arr) {
+              arr = [];
+              normToIndices.set(n, arr);
+            }
+            arr.push(i);
+          }
+        }
+      }
+
+      // 2. Find explicit "目录 / Contents" zones in the first 30% of the book
+      const tocZoneFlags = new Uint8Array(paras.length);
+      const scanLimit = Math.min(paras.length, Math.max(500, Math.floor(paras.length * 0.3)));
+      const TOC_HEADER_NORMS = new Set(['目录', '总目录', '章节目录', 'contents', 'tableofcontents']);
+
+      for (let i = 0; i < scanLimit; i++) {
+        const n = shortParaNorms[i];
+        if (!n || !TOC_HEADER_NORMS.has(n)) continue;
+        const seenInToc = new Set();
+        let missStreak = 0;
+        for (let j = i + 1; j < Math.min(paras.length, i + 300); j++) {
+          if (paras[j].length > 140) break;
+          const nj = shortParaNorms[j];
+          // Stop immediately once the body starts repeating an earlier TOC entry (e.g., "前言")
+          if (nj && seenInToc.has(nj)) break;
+          tocZoneFlags[j] = 1;
+          if (nj) seenInToc.add(nj);
+          const hits = nj ? normToIndices.get(nj) : null;
+          const hasLater = hits && hits.some(idx => idx >= j + 3);
+          if (hasLater) {
+            missStreak = 0;
+          } else {
+            missStreak++;
+            if (missStreak >= 12) break;
+          }
+        }
+      }
+
+      // 3. Also detect implicit front-matter TOC clusters (3+ matched short lines in a 10-line window)
+      const frontLimit = Math.min(paras.length, Math.max(350, Math.floor(paras.length * 0.15)));
+      const hasLaterMatch = new Uint8Array(frontLimit);
+      for (let i = 0; i < frontLimit; i++) {
+        const n = shortParaNorms[i];
+        if (!n) continue;
+        const hits = normToIndices.get(n);
+        if (hits && hits.some(idx => idx >= i + 10)) {
+          hasLaterMatch[i] = 1;
+        }
+      }
+      for (let i = 0; i < frontLimit; i++) {
+        if (!hasLaterMatch[i]) continue;
+        let count = 0;
+        const lo = Math.max(0, i - 5);
+        const hi = Math.min(frontLimit - 1, i + 5);
+        for (let k = lo; k <= hi; k++) count += hasLaterMatch[k];
+        if (count >= 3) tocZoneFlags[i] = 1;
+      }
+
+      // 4. Resolve each TOC zone line to its real target paragraph in the body
+      // First pass: exact normalized match outside the TOC zone
+      let maxTocIdx = -1;
+      for (let i = 0; i < paras.length; i++) {
+        if (tocZoneFlags[i]) maxTocIdx = i;
+      }
+      if (maxTocIdx < 0) {
+        state.inlineTocTargets = targets;
+        return;
+      }
+
+      // Build fallback list of body short headings (for prefix/partial matching inside TOC zone)
+      const bodyHeadings = [];
+      for (let i = 0; i < paras.length; i++) {
+        if (!tocZoneFlags[i] && shortParaNorms[i] && shortParaNorms[i].length >= 3) {
+          bodyHeadings.push({ idx: i, norm: shortParaNorms[i] });
+        }
+      }
+
+      for (let i = 0; i <= maxTocIdx; i++) {
+        if (!tocZoneFlags[i]) continue;
+        const n = shortParaNorms[i];
+        if (!n || TOC_HEADER_NORMS.has(n)) continue;
+
+        let targetIdx = -1;
+        const hits = normToIndices.get(n);
+        if (hits) {
+          // Prefer first occurrence after this line that is NOT itself in the TOC zone
+          for (const idx of hits) {
+            if (idx >= i + 3 && !tocZoneFlags[idx]) {
+              targetIdx = idx;
+              break;
+            }
+          }
+          if (targetIdx < 0) {
+            for (const idx of hits) {
+              if (idx >= i + 15) {
+                targetIdx = idx;
+                break;
+              }
+            }
+          }
+        }
+
+        // Secondary fallback: prefix match for chapter lines (e.g. "Episode 1..." vs "Episode 1 ...")
+        if (targetIdx < 0 && n.length >= 4) {
+          for (let b = 0; b < bodyHeadings.length; b++) {
+            const bh = bodyHeadings[b];
+            if (bh.idx < i + 5) continue;
+            if (bh.norm.startsWith(n) || (bh.norm.length >= 4 && n.startsWith(bh.norm))) {
+              targetIdx = bh.idx;
+              break;
+            }
+          }
+        }
+
+        if (targetIdx > i) {
+          targets.set(i, targetIdx);
+        }
+      }
+
+      state.inlineTocTargets = targets;
     }
 
     // Opening brackets/quotes cannot end a chunk, so they stay glued to the word that follows.
@@ -2744,12 +2927,23 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       return chunks;
     }
 
-    // Delegated single click listener for all chunks
+    // Delegated single click listener for inline TOC links & chunks
     els.readerText.addEventListener('click', e => {
-      const span = e.target.closest('.chunk');
-      if (!span) return;
       const sel = window.getSelection();
       if (sel && sel.toString().trim().length > 0) return;
+
+      const tocEl = e.target.closest('.inline-toc-link');
+      if (tocEl && tocEl.dataset.tocTarget !== undefined) {
+        const targetP = Number(tocEl.dataset.tocTarget);
+        if (!Number.isNaN(targetP) && targetP >= 0 && targetP < state.paragraphs.length) {
+          pause();
+          renderWindow(targetP, 0, true);
+          return;
+        }
+      }
+
+      const span = e.target.closest('.chunk');
+      if (!span) return;
       const idx = Number(span.dataset.index);
       if (!Number.isNaN(idx) && state.chunks[idx]) {
         state.currentIndex = idx;
@@ -2768,9 +2962,21 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       let currentP = -1;
       let pEl = null;
 
+      const charsPerPage = typeof getCharsPerPage === 'function' ? getCharsPerPage() : 450;
+      const appendTocBadge = el => {
+        if (!el || el.dataset.tocTarget === undefined) return;
+        const tP = Number(el.dataset.tocTarget);
+        const page = Math.max(1, Math.floor(((state.paraCharOffsets && state.paraCharOffsets[tP]) || 0) / charsPerPage) + 1);
+        const badge = document.createElement('span');
+        badge.className = 'inline-toc-badge';
+        badge.textContent = `↗ 第 ${page} 页`;
+        el.appendChild(badge);
+      };
+
       chunksSlice.forEach((chunk, offset) => {
         const idx = baseIndex + offset;
         if (chunk.pIndex !== currentP) {
+          if (pEl) appendTocBadge(pEl);
           currentP = chunk.pIndex;
           if (chunk.headingLevel) {
             const lvl = Math.min(chunk.headingLevel, 4);
@@ -2781,6 +2987,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
             pEl.className = 'reader-paragraph';
           }
           pEl.dataset.pIndex = currentP;
+          if (state.inlineTocTargets && state.inlineTocTargets.has(currentP)) {
+            pEl.classList.add('inline-toc-link');
+            pEl.dataset.tocTarget = state.inlineTocTargets.get(currentP);
+            pEl.title = '点击跳转到该章节正文';
+          }
           frag.appendChild(pEl);
         }
 
@@ -2796,6 +3007,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           pEl.appendChild(document.createTextNode(' '));
         }
       });
+      if (pEl) appendTocBadge(pEl);
 
       return frag;
     }
@@ -3021,10 +3233,10 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     // --- Table of Contents (TOC) & Virtual Page Builder ---
     const CHAPTER_PATTERNS = [
       /^#{1,4}\s+.+/,
-      /^第[零一二三四五六七八九十百千万两0-9]+[章回节卷部篇集](\s|$|：|:|·|—).*/,
+      /^第[零一二三四五六七八九十百千万两0-9]+[章回节卷部篇集].*/,
       /^(序言|前言|自序|译序|引言|导言|绪论|内容简介|目录|结语|尾声|后记|附录|致谢|参考文献)(\s|$|：|:)/,
-      /^(Chapter|Part|Section|Book|Act|Season|Episode)\s+([0-9]+|[IVXLC]+|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)(\s|$|：|:|\.|—)/i,
-      /^S\d{1,2}E\d{1,2}(\s|$|：|:|\.|—)/i,
+      /^(Chapter|Part|Section|Book|Act|Season|Episode)\s*([0-9]+|[IVXLC]+|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)(\s|$|：|:|\.|—|[\u4e00-\u9fff])/i,
+      /^S\d{1,2}E\d{1,2}(\s|$|：|:|\.|—|[\u4e00-\u9fff])/i,
       /^(Prologue|Epilogue|Introduction|Preface|Conclusion|Appendix|Note|Theme)(\s|$|：|:)/i
     ];
 
@@ -3073,9 +3285,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           });
         });
       } else {
+        const inlineTargetSet = new Set(state.inlineTocTargets ? state.inlineTocTargets.values() : []);
         paragraphs.forEach((para, pIndex) => {
-          if (para.length > 60) return;
-          const matched = CHAPTER_PATTERNS.some(re => re.test(para));
+          if (state.inlineTocTargets && state.inlineTocTargets.has(pIndex)) return;
+          if (para.length > 65) return;
+          const matched = inlineTargetSet.has(pIndex) || CHAPTER_PATTERNS.some(re => re.test(para));
           if (matched) {
             const offset = state.paraCharOffsets[pIndex] || 0;
             const pct = Math.round((offset / state.totalChars) * 100);
