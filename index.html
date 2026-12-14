@@ -2297,6 +2297,211 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     });
 
     const WINDOW_PARAS = 36;
+    const MAX_DOM_PARAS = 160;
+    let isAppendingWindow = false;
+    let isPrependingWindow = false;
+    let windowObserver = null;
+
+    function createParagraphFragment(chunksSlice, baseIndex, defaultClass = '') {
+      const frag = document.createDocumentFragment();
+      let currentP = -1;
+      let pEl = null;
+
+      chunksSlice.forEach((chunk, offset) => {
+        const idx = baseIndex + offset;
+        if (chunk.pIndex !== currentP) {
+          currentP = chunk.pIndex;
+          if (chunk.headingLevel) {
+            const lvl = Math.min(chunk.headingLevel, 4);
+            pEl = document.createElement('h' + lvl);
+            pEl.className = 'reader-heading reader-heading-' + lvl;
+          } else {
+            pEl = document.createElement('p');
+            pEl.className = 'reader-paragraph';
+          }
+          pEl.dataset.pIndex = currentP;
+          frag.appendChild(pEl);
+        }
+
+        const span = document.createElement('span');
+        span.className = defaultClass ? `chunk ${defaultClass}` : 'chunk';
+        span.textContent = chunk.text;
+        span.dataset.index = idx;
+
+        chunk.el = span;
+        pEl.appendChild(span);
+
+        if (chunk.spaceAfter) {
+          pEl.appendChild(document.createTextNode(' '));
+        }
+      });
+
+      return frag;
+    }
+
+    function createSentinelBar(type) {
+      const bar = document.createElement('div');
+      bar.id = type === 'prev' ? 'prevWindowSentinel' : 'nextWindowSentinel';
+      bar.style.cssText = type === 'prev'
+        ? 'margin-bottom:18px; text-align:center;'
+        : 'margin-top:24px; text-align:center;';
+      const btn = document.createElement('button');
+      btn.style.cssText = 'font-size:12px; color:var(--text-muted); background:var(--surface-2); border-color:transparent;';
+      btn.textContent = type === 'prev' ? '⬆ 向上滚动自动加载上一部分' : '⬇ 向下滚动自动加载下一部分…';
+      btn.addEventListener('click', () => {
+        if (type === 'prev') prependPrevWindow();
+        else appendNextWindow();
+      });
+      bar.appendChild(btn);
+      return bar;
+    }
+
+    function setupWindowObservers() {
+      if (windowObserver) {
+        windowObserver.disconnect();
+        windowObserver = null;
+      }
+      if (typeof IntersectionObserver === 'undefined') return;
+      windowObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          if (entry.target.id === 'nextWindowSentinel') {
+            appendNextWindow();
+          } else if (entry.target.id === 'prevWindowSentinel') {
+            prependPrevWindow();
+          }
+        }
+      }, { rootMargin: '600px 0px' });
+
+      const nextBar = document.getElementById('nextWindowSentinel');
+      const prevBar = document.getElementById('prevWindowSentinel');
+      if (nextBar) windowObserver.observe(nextBar);
+      if (prevBar) windowObserver.observe(prevBar);
+    }
+
+    function appendNextWindow() {
+      if (isAppendingWindow || state.windowEndP >= state.paragraphs.length) return;
+      isAppendingWindow = true;
+      try {
+        const totalP = state.paragraphs.length;
+        const startNew = state.windowEndP;
+        const endNew = Math.min(totalP, startNew + WINDOW_PARAS);
+        const newChunks = buildChunksSlice(startNew, endNew, state.chunkSize);
+        const baseIndex = state.chunks.length;
+        state.chunks.push(...newChunks);
+        state.windowEndP = endNew;
+
+        const nextBar = document.getElementById('nextWindowSentinel');
+        const frag = createParagraphFragment(newChunks, baseIndex, 'is-unread');
+        if (nextBar && nextBar.parentNode === els.readerText) {
+          els.readerText.insertBefore(frag, nextBar);
+          if (endNew >= totalP) {
+            if (windowObserver) windowObserver.unobserve(nextBar);
+            nextBar.remove();
+          }
+        } else {
+          els.readerText.appendChild(frag);
+        }
+
+        // Keep DOM light on huge books without interrupting current position
+        const activeChunk = state.chunks[state.currentIndex];
+        const activeP = activeChunk ? activeChunk.pIndex : state.windowStartP;
+        if (state.windowEndP - state.windowStartP > MAX_DOM_PARAS && activeP >= state.windowStartP + WINDOW_PARAS) {
+          const trimToP = state.windowStartP + WINDOW_PARAS;
+          const anchorEl = document.getElementById('nextWindowSentinel') || els.readerText.lastElementChild;
+          const beforeTop = anchorEl ? anchorEl.getBoundingClientRect().top : 0;
+
+          const removeNodes = [];
+          for (const child of els.readerText.children) {
+            if (child.dataset && child.dataset.pIndex !== undefined && Number(child.dataset.pIndex) < trimToP) {
+              removeNodes.push(child);
+            }
+          }
+          removeNodes.forEach(n => n.remove());
+
+          const keepIdx = state.chunks.findIndex(c => c.pIndex >= trimToP);
+          if (keepIdx > 0) {
+            state.chunks.splice(0, keepIdx);
+            state.currentIndex = Math.max(0, state.currentIndex - keepIdx);
+            state.chunks.forEach((c, i) => {
+              if (c.el) c.el.dataset.index = i;
+            });
+          }
+          state.windowStartP = trimToP;
+
+          if (!document.getElementById('prevWindowSentinel') && state.windowStartP > 0) {
+            const prevBar = createSentinelBar('prev');
+            els.readerText.insertBefore(prevBar, els.readerText.firstChild);
+            if (windowObserver) windowObserver.observe(prevBar);
+          }
+
+          if (anchorEl) {
+            const afterTop = anchorEl.getBoundingClientRect().top;
+            window.scrollBy(0, afterTop - beforeTop);
+          }
+        }
+      } finally {
+        isAppendingWindow = false;
+      }
+    }
+
+    function prependPrevWindow() {
+      if (isPrependingWindow || state.windowStartP <= 0) return;
+      isPrependingWindow = true;
+      try {
+        const endOld = state.windowStartP;
+        const startNew = Math.max(0, endOld - WINDOW_PARAS);
+        const newChunks = buildChunksSlice(startNew, endOld, state.chunkSize);
+
+        const prevBar = document.getElementById('prevWindowSentinel');
+        const anchorEl = (prevBar && prevBar.nextElementSibling) || els.readerText.firstElementChild;
+        const beforeTop = anchorEl ? anchorEl.getBoundingClientRect().top : 0;
+
+        state.chunks = newChunks.concat(state.chunks);
+        state.currentIndex += newChunks.length;
+        state.windowStartP = startNew;
+
+        const frag = createParagraphFragment(newChunks, 0, 'is-read');
+        state.chunks.forEach((c, i) => {
+          if (c.el) c.el.dataset.index = i;
+        });
+
+        if (anchorEl) {
+          els.readerText.insertBefore(frag, anchorEl);
+        } else {
+          els.readerText.appendChild(frag);
+        }
+
+        if (startNew <= 0 && prevBar) {
+          if (windowObserver) windowObserver.unobserve(prevBar);
+          prevBar.remove();
+        }
+
+        if (anchorEl) {
+          const afterTop = anchorEl.getBoundingClientRect().top;
+          window.scrollBy(0, afterTop - beforeTop);
+        }
+      } finally {
+        isPrependingWindow = false;
+      }
+    }
+
+    let scrollCheckRaf = null;
+    window.addEventListener('scroll', () => {
+      if (state.mode === 'rsvp' || scrollCheckRaf) return;
+      scrollCheckRaf = requestAnimationFrame(() => {
+        scrollCheckRaf = null;
+        if (state.windowEndP < state.paragraphs.length) {
+          const nextBar = document.getElementById('nextWindowSentinel');
+          if (nextBar && nextBar.getBoundingClientRect().top <= window.innerHeight + 600) {
+            appendNextWindow();
+          }
+        }
+        if (state.windowStartP > 0 && window.scrollY < 260) {
+          prependPrevWindow();
+        }
+      });
+    }, { passive: true });
 
     function renderWindow(targetP, targetChunkInP = 0, shouldScroll = true) {
       if (state.paragraphs.length === 0) {
@@ -2326,64 +2531,12 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       state.currentIndex = foundIdx;
 
       const frag = document.createDocumentFragment();
-
       if (startP > 0) {
-        const prevBar = document.createElement('div');
-        prevBar.style.cssText = 'margin-bottom:18px; text-align:center;';
-        const prevBtn = document.createElement('button');
-        prevBtn.textContent = `⬆ 加载上一部分（第 ${Math.max(1, startP - WINDOW_PARAS + 5)}–${startP} 段）`;
-        prevBtn.addEventListener('click', () => {
-          pause();
-          renderWindow(Math.max(0, startP - 1), 0, true);
-        });
-        prevBar.appendChild(prevBtn);
-        frag.appendChild(prevBar);
+        frag.appendChild(createSentinelBar('prev'));
       }
-
-      let currentP = -1;
-      let pEl = null;
-
-      state.chunks.forEach((chunk, idx) => {
-        if (chunk.pIndex !== currentP) {
-          currentP = chunk.pIndex;
-          if (chunk.headingLevel) {
-            const lvl = Math.min(chunk.headingLevel, 4);
-            pEl = document.createElement('h' + lvl);
-            pEl.className = 'reader-heading reader-heading-' + lvl;
-          } else {
-            pEl = document.createElement('p');
-            pEl.className = 'reader-paragraph';
-          }
-          frag.appendChild(pEl);
-        }
-
-        const span = document.createElement('span');
-        span.className = 'chunk';
-        span.textContent = chunk.text;
-        span.dataset.index = idx;
-
-        chunk.el = span;
-        pEl.appendChild(span);
-
-        if (!chunk.spaceAfter) {
-          // no whitespace in the source between this chunk and the next
-        } else {
-          pEl.appendChild(document.createTextNode(' '));
-        }
-      });
-
+      frag.appendChild(createParagraphFragment(state.chunks, 0));
       if (endP < totalP) {
-        const nextBar = document.createElement('div');
-        nextBar.style.cssText = 'margin-top:24px; text-align:center;';
-        const nextBtn = document.createElement('button');
-        nextBtn.className = 'primary';
-        nextBtn.textContent = `⬇ 继续加载下一部分（第 ${endP + 1}–${Math.min(totalP, endP + WINDOW_PARAS)} 段 / 共 ${totalP} 段）`;
-        nextBtn.addEventListener('click', () => {
-          pause();
-          renderWindow(endP, 0, true);
-        });
-        nextBar.appendChild(nextBtn);
-        frag.appendChild(nextBar);
+        frag.appendChild(createSentinelBar('next'));
       }
 
       els.readerText.innerHTML = '';
@@ -2392,6 +2545,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       applyVisualClasses();
       updateHighlight(shouldScroll);
       updateStats();
+      setupWindowObservers();
     }
 
     // --- Render ---
