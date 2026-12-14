@@ -1785,6 +1785,120 @@
       }
     }
 
+  
+    /* === Built-in Dictionary & Cultural Reference Popup === */
+    #dictModal .modal {
+      max-width: 580px;
+      max-height: 84vh;
+      overflow: hidden;
+    }
+    .dict-head-word {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .dict-word-title {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .dict-phonetic {
+      font-size: 13px;
+      color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .dict-body {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      max-height: 58vh;
+      padding-right: 4px;
+    }
+    .dict-section {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .dict-section-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .dict-trans-text {
+      font-size: 15.5px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .dict-pos-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      margin-right: 6px;
+    }
+    .dict-def-item {
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--text);
+      margin-top: 4px;
+    }
+    .dict-example {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-style: italic;
+      margin-top: 2px;
+      padding-left: 10px;
+      border-left: 2px solid var(--border);
+    }
+    .dict-wiki-text {
+      font-size: 13.5px;
+      line-height: 1.68;
+      color: var(--text);
+      white-space: pre-line;
+    }
+    .dict-ext-links {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .dict-ext-links a {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-decoration: none;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: all 0.15s ease;
+    }
+    .dict-ext-links a:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .dict-loading {
+      text-align: center;
+      padding: 26px 12px;
+      color: var(--text-muted);
+      font-size: 13.5px;
+    }
+
   </style>
 </head>
 <body data-ui="apple" data-theme="paper">
@@ -2096,8 +2210,9 @@
     </section>
   </main>
 
-  <!-- Floating Copy & Note Selection Bar -->
+  <!-- Floating Dictionary, Copy & Note Selection Bar -->
   <div class="copy-toast" id="copySelectionBar">
+    <button id="dictSelectionBtn">📖 查词</button>
     <button id="copySelectionBtn">📋 复制</button>
     <button id="noteSelectionBtn">📝 记笔记</button>
   </div>
@@ -2381,6 +2496,27 @@
       </div>
       <div class="modal-footer">
         <span style="font-size:12px; color:var(--text-muted);">切换即时生效并自动记住，也可以在「⚙ 设置」中继续微调配色与字体。</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Built-in Dictionary & Cultural Allusion Modal -->
+  <div class="modal-backdrop" id="dictModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="dict-head-word">
+          <span class="dict-word-title" id="dictWordTitle">查词</span>
+          <span class="dict-phonetic" id="dictPhonetic"></span>
+        </div>
+        <div style="display:flex; gap:6px; flex-shrink:0;">
+          <button id="btnDictSpeak" title="朗读发音">🔊 朗读</button>
+          <button id="btnCloseDict">关闭</button>
+        </div>
+      </div>
+      <div class="dict-body" id="dictBody"></div>
+      <div class="modal-footer">
+        <div class="dict-ext-links" id="dictExtLinks"></div>
+        <button id="btnDictSaveNote" class="primary">📝 连同释义存笔记</button>
       </div>
     </div>
   </div>
@@ -5023,6 +5159,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     document.getElementById('btnCloseSync').addEventListener('click', () => {
       els.syncModal.classList.remove('open');
           document.getElementById('uiSkinModal').classList.remove('open');
+          document.getElementById('dictModal').classList.remove('open');
     });
     els.gdriveClientIdInput.addEventListener('change', async e => {
       gdriveState.clientId = e.target.value.trim();
@@ -5818,7 +5955,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
     // Keyboard shortcuts
     window.addEventListener('keydown', e => {
-      if (els.inputModal.classList.contains('open') || els.bookshelfModal.classList.contains('open') || els.tocModal.classList.contains('open') || els.searchModal.classList.contains('open') || els.bookmarkModal.classList.contains('open') || els.syncModal.classList.contains('open') || document.getElementById('uiSkinModal').classList.contains('open')) {
+      if (els.inputModal.classList.contains('open') || els.bookshelfModal.classList.contains('open') || els.tocModal.classList.contains('open') || els.searchModal.classList.contains('open') || els.bookmarkModal.classList.contains('open') || els.syncModal.classList.contains('open') || document.getElementById('uiSkinModal').classList.contains('open') || document.getElementById('dictModal').classList.contains('open')) {
         if (e.key === 'Escape') {
           closeModal();
           els.bookshelfModal.classList.remove('open');
@@ -5896,8 +6033,10 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       selectedTextCache = text;
       const range = sel.getRangeAt(0);
       const rect = range.getBoundingClientRect();
-      copyBar.style.left = `${Math.max(90, Math.min(window.innerWidth - 90, rect.left + rect.width / 2))}px`;
+      copyBar.style.left = `${Math.max(125, Math.min(window.innerWidth - 125, rect.left + rect.width / 2))}px`;
       copyBar.style.top = `${Math.max(48, rect.top - 10)}px`;
+      const dictBtnEl = document.getElementById('dictSelectionBtn');
+      if (dictBtnEl) dictBtnEl.textContent = '📖 查词';
       copyBtn.textContent = '📋 复制';
       noteBtn.textContent = '📝 记笔记';
       copyBar.classList.add('visible');
@@ -5943,6 +6082,227 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       await kvStore.setItem('speedread_notes_v1', state.notes);
       noteBtn.textContent = '✓ 已存笔记';
       setTimeout(() => copyBar.classList.remove('visible'), 900);
+    });
+
+    // --- Built-in Dictionary, Idiom & Cultural Allusion Lookup ---
+    const dictModal = document.getElementById('dictModal');
+    const dictWordTitle = document.getElementById('dictWordTitle');
+    const dictPhonetic = document.getElementById('dictPhonetic');
+    const dictBody = document.getElementById('dictBody');
+    const dictExtLinks = document.getElementById('dictExtLinks');
+    const dictBtn = document.getElementById('dictSelectionBtn');
+    const dictState = { term: '', summaryForNote: '', audioUrl: '' };
+
+    function fetchJsonWithTimeout(url, timeoutMs = 5500) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), timeoutMs);
+      return fetch(url, { signal: ctrl.signal })
+        .then(r => (r.ok ? r.json() : null))
+        .catch(() => null)
+        .finally(() => clearTimeout(t));
+    }
+
+    function speakText(text) {
+      if (!text) return;
+      if (dictState.audioUrl) {
+        try {
+          const audio = new Audio(dictState.audioUrl);
+          audio.play().catch(() => {});
+          return;
+        } catch (e) {}
+      }
+      if (typeof speechSynthesis !== 'undefined') {
+        try {
+          speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = isCJK(text) ? 'zh-CN' : 'en-US';
+          u.rate = 0.95;
+          speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+    }
+
+    async function lookupDictionaryAndAllusion(rawTerm) {
+      const term = String(rawTerm || '').replace(/\s+/g, ' ').trim();
+      if (!term) return;
+      pause();
+      copyBar.classList.remove('visible');
+
+      dictState.term = term;
+      dictState.summaryForNote = '';
+      dictState.audioUrl = '';
+      dictWordTitle.textContent = term;
+      dictPhonetic.textContent = '';
+      dictBody.innerHTML = '<div class="dict-loading">正在查询释义、例句与典故背景…</div>';
+
+      const termIsCJK = isCJK(term);
+      const encoded = encodeURIComponent(term);
+      const links = termIsCJK
+        ? [
+            { name: '百度汉语', url: `https://hanyu.baidu.com/s?wd=${encoded}` },
+            { name: '维基百科', url: `https://zh.wikipedia.org/wiki/${encoded}` },
+            { name: '维基词典', url: `https://zh.wiktionary.org/wiki/${encoded}` }
+          ]
+        : [
+            { name: 'Cambridge', url: `https://dictionary.cambridge.org/dictionary/english-chinese-simplified/${encodeURIComponent(term.toLowerCase())}` },
+            { name: '欧路词典', url: `https://dict.eudic.net/dicts/en/${encoded}` },
+            { name: 'Wikipedia', url: `https://en.wikipedia.org/wiki/${encoded}` }
+          ];
+      dictExtLinks.innerHTML = links.map(l => `<a href="${l.url}" target="_blank" rel="noopener noreferrer">${l.name} ↗</a>`).join('');
+
+      dictModal.classList.add('open');
+
+      const cleanWord = term.replace(/^[^A-Za-z\u4e00-\u9fff]+|[^A-Za-z\u4e00-\u9fff]+$/g, '');
+      const isSingleEnWord = !termIsCJK && /^[A-Za-z'-]{2,40}$/.test(cleanWord);
+      const langPair = termIsCJK ? 'zh-CN|en' : 'en|zh-CN';
+
+      const [transData, dictData, wikiZh, wikiEn, wiktZh] = await Promise.all([
+        fetchJsonWithTimeout(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(term.slice(0, 260))}&langpair=${langPair}`),
+        isSingleEnWord ? fetchJsonWithTimeout(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(cleanWord.toLowerCase())}`) : Promise.resolve(null),
+        fetchJsonWithTimeout(`https://zh.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanWord || term)}`),
+        !termIsCJK ? fetchJsonWithTimeout(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanWord || term)}`) : Promise.resolve(null),
+        termIsCJK ? fetchJsonWithTimeout(`https://zh.wiktionary.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&origin=*&format=json&titles=${encodeURIComponent(cleanWord || term)}`) : Promise.resolve(null)
+      ]);
+
+      // Ignore stale response if user looked up another word
+      if (dictState.term !== term) return;
+
+      const sections = [];
+      const noteBits = [];
+
+      // 1. Translation / Core Meaning
+      const translatedText = transData && transData.responseData && transData.responseData.translatedText
+        ? String(transData.responseData.translatedText).trim()
+        : '';
+      if (translatedText && translatedText.toLowerCase() !== term.toLowerCase()) {
+        sections.push(`
+          <div class="dict-section">
+            <div class="dict-section-label"><span>${termIsCJK ? '英文对照' : '中文释义 / 短语翻译'}</span></div>
+            <div class="dict-trans-text">${escapeHtml(translatedText)}</div>
+          </div>
+        `);
+        noteBits.push(translatedText);
+      }
+
+      // 2. English Dictionary Entry (Phonetic, Audio, Meanings, Examples, Synonyms)
+      if (Array.isArray(dictData) && dictData[0]) {
+        const entry = dictData[0];
+        const phObj = (entry.phonetics || []).find(p => p.text) || {};
+        const audioObj = (entry.phonetics || []).find(p => p.audio) || {};
+        if (entry.phonetic || phObj.text) {
+          dictPhonetic.textContent = entry.phonetic || phObj.text;
+        }
+        if (audioObj.audio) {
+          dictState.audioUrl = audioObj.audio.startsWith('//') ? 'https:' + audioObj.audio : audioObj.audio;
+        }
+
+        const meaningHtml = [];
+        (entry.meanings || []).slice(0, 3).forEach(m => {
+          const defs = (m.definitions || []).slice(0, 2);
+          defs.forEach((d, di) => {
+            const posBadge = di === 0 ? `<span class="dict-pos-tag">${escapeHtml(m.partOfSpeech || '')}</span>` : '';
+            const exHtml = d.example ? `<div class="dict-example">“${escapeHtml(d.example)}”</div>` : '';
+            meaningHtml.push(`<div class="dict-def-item">${posBadge}${escapeHtml(d.definition || '')}${exHtml}</div>`);
+            if (noteBits.length < 3 && d.definition) noteBits.push(`[${m.partOfSpeech}] ${d.definition}`);
+          });
+          if (m.synonyms && m.synonyms.length > 0) {
+            meaningHtml.push(`<div style="font-size:12px; color:var(--text-muted); margin-top:4px;">近义词：${escapeHtml(m.synonyms.slice(0, 5).join(', '))}</div>`);
+          }
+        });
+        if (meaningHtml.length > 0) {
+          sections.push(`
+            <div class="dict-section">
+              <div class="dict-section-label"><span>英英词典与例句</span></div>
+              ${meaningHtml.join('')}
+            </div>
+          `);
+        }
+      }
+
+      // 3. Chinese Wiktionary Extract (成语/字词释义与出处)
+      if (wiktZh && wiktZh.query && wiktZh.query.pages) {
+        const pageObj = Object.values(wiktZh.query.pages)[0];
+        const extract = pageObj && pageObj.extract ? pageObj.extract.trim() : '';
+        if (extract) {
+          const trimmed = extract.length > 420 ? extract.slice(0, 420) + '…' : extract;
+          sections.push(`
+            <div class="dict-section">
+              <div class="dict-section-label"><span>词典释义与出处</span></div>
+              <div class="dict-wiki-text">${escapeHtml(trimmed)}</div>
+            </div>
+          `);
+          noteBits.push(trimmed.slice(0, 140));
+        }
+      }
+
+      // 4. Wikipedia Cultural Reference / Allusion Background (典故、人名、地名、文化梗)
+      const wikiBest = (wikiZh && wikiZh.extract && wikiZh.type !== 'disambiguation')
+        ? { data: wikiZh, label: '典故与百科背景（中文维基）' }
+        : ((wikiEn && wikiEn.extract && wikiEn.type !== 'disambiguation')
+            ? { data: wikiEn, label: '典故与文化背景（Wikipedia）' }
+            : (wikiZh && wikiZh.extract ? { data: wikiZh, label: '相关词条与典故' } : null));
+
+      if (wikiBest && wikiBest.data.extract) {
+        const wExtract = wikiBest.data.extract.trim();
+        const wUrl = wikiBest.data.content_urls && wikiBest.data.content_urls.desktop ? wikiBest.data.content_urls.desktop.page : '';
+        const wMore = wUrl ? `<a href="${wUrl}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px; color:var(--accent); text-decoration:none;">查看完整词条 ↗</a>` : '';
+        sections.push(`
+          <div class="dict-section">
+            <div class="dict-section-label"><span>${wikiBest.label}</span>${wMore}</div>
+            <div class="dict-wiki-text">${escapeHtml(wExtract)}</div>
+          </div>
+        `);
+        if (noteBits.length < 2) noteBits.push(wExtract.slice(0, 140));
+      }
+
+      if (sections.length === 0) {
+        sections.push(`
+          <div class="dict-section">
+            <div class="dict-section-label"><span>提示</span></div>
+            <div class="dict-def-item">暂未从在线词典/百科直接匹配到「${escapeHtml(term)}」，你可以点击下方外部权威词典一键查看完整释义与典故。</div>
+          </div>
+        `);
+      }
+
+      dictState.summaryForNote = noteBits.join(' ｜ ');
+      dictBody.innerHTML = sections.join('');
+    }
+
+    dictBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (!selectedTextCache) return;
+      lookupDictionaryAndAllusion(selectedTextCache);
+    });
+    document.getElementById('btnCloseDict').addEventListener('click', () => {
+      dictModal.classList.remove('open');
+    });
+    dictModal.addEventListener('click', e => {
+      if (e.target === dictModal) dictModal.classList.remove('open');
+    });
+    document.getElementById('btnDictSpeak').addEventListener('click', () => {
+      speakText(dictState.term);
+    });
+    document.getElementById('btnDictSaveNote').addEventListener('click', async () => {
+      if (!dictState.term) return;
+      const pos = getGlobalPos();
+      const noteText = dictState.summaryForNote
+        ? `${dictState.term} — ${dictState.summaryForNote}`
+        : dictState.term;
+      const note = {
+        id: 'note_' + Date.now(),
+        bookId: state.currentBookId || 'sample',
+        bookTitle: cleanDisplayBookTitle(state.currentBookTitle || '当前阅读'),
+        pIndex: pos.pIndex,
+        pct: pos.pct,
+        text: noteText,
+        createdAt: Date.now()
+      };
+      state.notes.unshift(note);
+      els.noteCount.textContent = state.notes.length;
+      await kvStore.setItem('speedread_notes_v1', state.notes);
+      const btn = document.getElementById('btnDictSaveNote');
+      btn.textContent = '✓ 已存入笔记';
+      setTimeout(() => { btn.textContent = '📝 连同释义存笔记'; }, 1200);
     });
 
     function renderNotesModal() {
