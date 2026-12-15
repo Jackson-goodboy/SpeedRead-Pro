@@ -2239,8 +2239,8 @@
   <div class="dock" style="flex-direction:column; border-radius:20px; padding:8px 14px; gap:6px;">
     <div style="display:flex; align-items:center; gap:8px; width:100%; font-size:12px; color:var(--text-muted);">
       <span style="white-space:nowrap;">进度跳转</span>
-      <input type="range" id="dockJumpRange" min="0" max="100" value="0" style="flex:1; height:4px;" />
-      <span id="dockJumpPct" style="min-width:34px; text-align:right; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums;">0%</span>
+      <input type="range" id="dockJumpRange" min="0" max="1000" step="1" value="0" style="flex:1; height:4px;" />
+      <span id="dockJumpPct" style="white-space:nowrap; text-align:right; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums;">第 1 页 · 0%</span>
     </div>
     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;">
       <button id="btnRestart" title="从头开始 (R)">⟲</button>
@@ -3831,6 +3831,44 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     let scrollCheckRaf = null;
+    let ignoreManualScrollUntil = 0;
+
+    function syncPositionFromScroll() {
+      if (state.isPlaying || state.mode === 'rsvp' || state.chunks.length === 0) return;
+      if (Date.now() < ignoreManualScrollUntil) return;
+
+      const focalY = Math.min(window.innerHeight * 0.34, 280);
+      const children = els.readerText.children;
+      let bestP = -1;
+      let bestDist = Infinity;
+
+      for (let i = 0; i < children.length; i++) {
+        const el = children[i];
+        if (!el.dataset || el.dataset.pIndex === undefined) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.bottom < 0) continue;
+        if (rect.top > window.innerHeight) break;
+        const dist = rect.top <= focalY && rect.bottom >= focalY
+          ? 0
+          : Math.min(Math.abs(rect.top - focalY), Math.abs(rect.bottom - focalY));
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestP = Number(el.dataset.pIndex);
+          if (dist === 0) break;
+        }
+      }
+
+      if (bestP < 0) return;
+      const curChunk = state.chunks[state.currentIndex];
+      if (curChunk && curChunk.pIndex === bestP) return;
+
+      const nextIdx = state.chunks.findIndex(c => c.pIndex === bestP);
+      if (nextIdx >= 0 && nextIdx !== state.currentIndex) {
+        state.currentIndex = nextIdx;
+        updateHighlight(false);
+      }
+    }
+
     window.addEventListener('scroll', () => {
       if (state.mode === 'rsvp' || scrollCheckRaf) return;
       scrollCheckRaf = requestAnimationFrame(() => {
@@ -3844,10 +3882,12 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         if (state.windowStartP > 0 && window.scrollY < 260) {
           prependPrevWindow();
         }
+        syncPositionFromScroll();
       });
     }, { passive: true });
 
     function renderWindow(targetP, targetChunkInP = 0, shouldScroll = true) {
+      if (shouldScroll) ignoreManualScrollUntil = Date.now() + 550;
       if (state.paragraphs.length === 0) {
         prepareBookParagraphs(state.rawText);
       }
@@ -4136,6 +4176,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           const targetY = window.innerHeight * 0.38;
           const delta = rect.top - targetY;
           if (Math.abs(delta) > 28) {
+            ignoreManualScrollUntil = Date.now() + 450;
             window.scrollBy({
               top: delta,
               behavior: 'smooth'
@@ -4163,8 +4204,10 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }
       const pLen = (state.paragraphs[pIndex] || '').length;
       const charPos = (state.paraCharOffsets[pIndex] || 0) + (totalInP > 0 ? Math.round((chunkInP / totalInP) * pLen) : 0);
-      const pct = state.totalChars > 0 ? Math.min(100, Math.round((charPos / state.totalChars) * 100)) : 0;
-      return { pIndex, chunkInP, charPos, pct };
+      const exactPct = state.totalChars > 0 ? Math.min(100, (charPos / state.totalChars) * 100) : 0;
+      const pct = Math.round(exactPct);
+      const pctLabel = exactPct > 0 && exactPct < 10 ? exactPct.toFixed(1) : String(pct);
+      return { pIndex, chunkInP, charPos, pct, exactPct, pctLabel };
     }
 
     function updateStats() {
@@ -4172,6 +4215,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       const idx = state.currentIndex;
       const pos = getGlobalPos();
       const pct = pos.pct;
+      const pctLabel = pos.pctLabel;
+      const totalPages = typeof getTotalPages === 'function' ? getTotalPages() : 1;
+      const curPage = typeof getCharsPerPage === 'function'
+        ? Math.max(1, Math.floor(((state.paraCharOffsets && state.paraCharOffsets[pos.pIndex]) || 0) / getCharsPerPage()) + 1)
+        : 1;
 
       const effectiveWpm = getEffectiveWpm();
       els.statWpm.textContent = effectiveWpm < state.wpm ? `${effectiveWpm}→${state.wpm}` : state.wpm;
@@ -4181,12 +4229,12 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       const curParaForUnit = state.paragraphs[pos.pIndex] || '';
       const wpmUnitLabel = isCJK(curParaForUnit) ? '字/分' : 'WPM';
       document.querySelectorAll('.wpm-unit').forEach(el => { el.textContent = wpmUnitLabel; });
-      els.statProgress.textContent = `${pct}%`;
-      els.progressFill.style.width = `${pct}%`;
+      els.statProgress.textContent = `${pctLabel}%`;
+      els.progressFill.style.width = `${pos.exactPct.toFixed(2)}%`;
       const dockJumpRange = document.getElementById('dockJumpRange');
       const dockJumpPct = document.getElementById('dockJumpPct');
-      if (dockJumpRange) dockJumpRange.value = pct;
-      if (dockJumpPct) dockJumpPct.textContent = `${pct}%`;
+      if (dockJumpRange) dockJumpRange.value = Math.round(pos.exactPct * 10);
+      if (dockJumpPct) dockJumpPct.textContent = `第 ${curPage}/${totalPages} 页 · ${pctLabel}%`;
       els.statChunk.textContent = `段 ${pos.pIndex + 1}/${state.paragraphs.length || 1}`;
 
       const remainingChars = Math.max(0, state.totalChars - pos.charPos);
@@ -5451,11 +5499,13 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     });
 
     document.getElementById('dockJumpRange').addEventListener('input', e => {
-      const pct = Number(e.target.value);
-      document.getElementById('dockJumpPct').textContent = `${pct}%`;
+      const exactPct = Number(e.target.value) / 10;
+      const targetOffset = Math.round((exactPct / 100) * state.totalChars);
       if (state.paragraphs.length > 0) {
         pause();
-        const targetP = Math.round((pct / 100) * Math.max(0, state.paragraphs.length - 1));
+        const targetP = typeof findParagraphByCharOffset === 'function'
+          ? findParagraphByCharOffset(targetOffset)
+          : Math.round((exactPct / 100) * Math.max(0, state.paragraphs.length - 1));
         renderWindow(targetP, 0, true);
       }
     });
