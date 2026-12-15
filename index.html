@@ -1899,6 +1899,23 @@
       font-size: 13.5px;
     }
 
+  
+    @media (max-width: 900px), (pointer: coarse) {
+      .copy-toast.visible {
+        left: 50% !important;
+        top: auto !important;
+        bottom: calc(118px + env(safe-area-inset-bottom, 0px)) !important;
+        transform: translateX(-50%) !important;
+        padding: 6px 12px;
+        gap: 8px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      }
+      .copy-toast button {
+        padding: 6px 10px;
+        font-size: 13.5px;
+      }
+    }
+
   </style>
 </head>
 <body data-ui="apple" data-theme="paper">
@@ -1926,6 +1943,7 @@
       <button id="btnMobileSettings" class="primary">⚙ 设置</button>
       <button id="btnUiSkinQuick" title="一键切换 4 套阅读界面风格">🎨 界面</button>
       <button id="btnEyeWarmup">👁 眼球热身</button>
+      <button id="btnDictOpen">📖 词典</button>
       <button id="btnSearch">搜索</button>
       <button id="btnToc">目录</button>
       <button id="btnBookmarks">书签 (<span id="bookmarkCount">0</span>)</button>
@@ -2512,6 +2530,10 @@
           <button id="btnDictSpeak" title="朗读发音">🔊 朗读</button>
           <button id="btnCloseDict">关闭</button>
         </div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <input type="text" id="dictManualInput" placeholder="输入或粘贴单词、短语、成语、典故..." style="flex:1; padding:8px 12px; border-radius:9px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:14px;" />
+        <button id="btnDictManualGo" class="primary">查询</button>
       </div>
       <div class="dict-body" id="dictBody"></div>
       <div class="modal-footer">
@@ -6042,13 +6064,19 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       copyBar.classList.add('visible');
     }
 
+    let selChangeTimer = null;
     document.addEventListener('mouseup', () => setTimeout(updateSelectionCopyUI, 10));
-    document.addEventListener('touchend', () => setTimeout(updateSelectionCopyUI, 30));
+    document.addEventListener('touchend', () => setTimeout(updateSelectionCopyUI, 60));
     document.addEventListener('selectionchange', () => {
       const sel = window.getSelection();
-      if (!sel || !sel.toString().trim()) {
+      const text = sel ? sel.toString().trim() : '';
+      if (!text) {
+        clearTimeout(selChangeTimer);
         copyBar.classList.remove('visible');
+        return;
       }
+      clearTimeout(selChangeTimer);
+      selChangeTimer = setTimeout(updateSelectionCopyUI, 120);
     });
 
     copyBar.addEventListener('mousedown', e => e.preventDefault());
@@ -6132,6 +6160,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       dictState.summaryForNote = '';
       dictState.audioUrl = '';
       dictWordTitle.textContent = term;
+      const manualInput = document.getElementById('dictManualInput');
+      if (manualInput) manualInput.value = term;
       dictPhonetic.textContent = '';
       dictBody.innerHTML = '<div class="dict-loading">正在查询释义、例句与典故背景…</div>';
 
@@ -6272,6 +6302,34 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       e.stopPropagation();
       if (!selectedTextCache) return;
       lookupDictionaryAndAllusion(selectedTextCache);
+    });
+    document.getElementById('btnDictOpen').addEventListener('click', () => {
+      pause();
+      const sel = window.getSelection();
+      const selText = sel ? sel.toString().trim() : '';
+      if (selText) {
+        lookupDictionaryAndAllusion(selText);
+      } else {
+        dictModal.classList.add('open');
+        const manualInput = document.getElementById('dictManualInput');
+        if (!dictState.term) {
+          dictWordTitle.textContent = '词典与典故查询';
+          dictPhonetic.textContent = '';
+          dictBody.innerHTML = '<div class="dict-loading">在上方输入任意英文单词、短语或中文成语/典故即可查询，也可以在正文中直接划词点「📖 查词」。</div>';
+          dictExtLinks.innerHTML = '';
+        }
+        if (manualInput) setTimeout(() => manualInput.focus(), 60);
+      }
+    });
+    document.getElementById('btnDictManualGo').addEventListener('click', () => {
+      const val = document.getElementById('dictManualInput').value.trim();
+      if (val) lookupDictionaryAndAllusion(val);
+    });
+    document.getElementById('dictManualInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        const val = e.target.value.trim();
+        if (val) lookupDictionaryAndAllusion(val);
+      }
     });
     document.getElementById('btnCloseDict').addEventListener('click', () => {
       dictModal.classList.remove('open');
