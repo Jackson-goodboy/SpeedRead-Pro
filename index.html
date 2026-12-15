@@ -1916,6 +1916,146 @@
       }
     }
 
+  
+    /* === Original Illustrated PDF Viewer === */
+    .pdf-viewer-container {
+      display: none;
+      width: 100%;
+      max-width: min(920px, 100%);
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 120px;
+    }
+    .pdf-viewer-container.active {
+      display: flex;
+    }
+    .pdf-toolbar {
+      position: sticky;
+      top: 62px;
+      z-index: 35;
+      width: 100%;
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow);
+    }
+    .pdf-toolbar-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      min-width: 0;
+    }
+    .pdf-toolbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pdf-pages-list {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+    .pdf-page-slot {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+      min-height: 420px;
+    }
+    .pdf-page-canvas {
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+      background: #ffffff;
+      display: block;
+    }
+    .pdf-page-placeholder {
+      width: min(760px, 100%);
+      aspect-ratio: 3 / 4;
+      border-radius: 8px;
+      border: 1px dashed var(--border);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+    .pdf-page-badge {
+      margin-top: 6px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* === EPUB Inline Illustrations & Lightbox === */
+    .reader-figure {
+      margin: 22px auto;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .reader-inline-img {
+      max-width: 100%;
+      max-height: 72vh;
+      width: auto;
+      height: auto;
+      border-radius: 10px;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.14);
+      cursor: zoom-in;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      background: var(--surface);
+    }
+    .reader-inline-img:hover {
+      transform: scale(1.01);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+    }
+    .reader-figure-caption {
+      font-size: 12px;
+      color: var(--text-muted);
+      max-width: 90%;
+    }
+    .img-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 140;
+      background: rgba(0, 0, 0, 0.86);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      cursor: zoom-out;
+    }
+    .img-lightbox.open {
+      display: flex;
+    }
+    .img-lightbox img {
+      max-width: 94vw;
+      max-height: 90vh;
+      border-radius: 10px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+      object-fit: contain;
+    }
+
   </style>
 </head>
 <body data-ui="apple" data-theme="paper">
@@ -1943,6 +2083,7 @@
       <button id="btnMobileSettings" class="primary">⚙ 设置</button>
       <button id="btnUiSkinQuick" title="一键切换 4 套阅读界面风格">🎨 界面</button>
       <button id="btnEyeWarmup">👁 眼球热身</button>
+      <button id="btnTogglePdfView" style="display:none;" class="active" title="切换原版图文 PDF 与纯文字速读">🖼 原版图文</button>
       <button id="btnDictOpen">📖 词典</button>
       <button id="btnSearch">搜索</button>
       <button id="btnToc">目录</button>
@@ -2208,6 +2349,23 @@
     </aside>
 
     <section class="stage" id="stage">
+      <!-- Original Illustrated PDF View -->
+      <div class="pdf-viewer-container" id="pdfViewerContainer">
+        <div class="pdf-toolbar">
+          <div class="pdf-toolbar-info">
+            <span>🖼 原版图文 PDF</span>
+            <span id="pdfPageIndicator" style="color:var(--accent); font-variant-numeric:tabular-nums;">第 1 / 1 页</span>
+          </div>
+          <div class="pdf-toolbar-controls">
+            <button id="btnPdfZoomOut" title="缩小">－</button>
+            <span id="pdfZoomLabel" style="font-size:12px; min-width:40px; text-align:center; font-variant-numeric:tabular-nums;">100%</span>
+            <button id="btnPdfZoomIn" title="放大">＋</button>
+            <button id="btnPdfToText" class="primary">📄 切回文字速读</button>
+          </div>
+        </div>
+        <div class="pdf-pages-list" id="pdfPagesList"></div>
+      </div>
+
       <!-- RSVP View -->
       <div class="rsvp-card" id="rsvpCard">
         <div class="rsvp-guides"></div>
@@ -2227,6 +2385,11 @@
       </div>
     </section>
   </main>
+
+  <!-- Fullscreen Illustration Lightbox -->
+  <div class="img-lightbox" id="imgLightbox" title="点击任意处关闭">
+    <img id="imgLightboxPic" src="" alt="" />
+  </div>
 
   <!-- Floating Dictionary, Copy & Note Selection Bar -->
   <div class="copy-toast" id="copySelectionBar">
@@ -2575,6 +2738,15 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       inlineTocTargets: new Map(), // tocPIndex -> targetBodyPIndex
       pendingChapters: null, // optional chapter markers from EPUB/PDF import
       pendingCover: null,    // optional compressed cover data URL from EPUB/PDF import
+      pendingPdfBlob: null,  // raw PDF File/Blob for original illustrated PDF view
+      pendingPdfNumPages: 0,
+      pendingPdfIsImageOnly: false,
+      pendingEpubImages: null, // { [imgKey]: { dataUrl, alt } }
+      currentBookImages: {}, // loaded inline images for current EPUB
+      viewMode: 'text',      // 'text' | 'pdf'
+      pdfZoom: 1.0,
+      pdfCurrentPage: 1,
+      pdfTotalPages: 0,
       shelfView: 'grid',     // 'grid' | 'list'
       rawText: SAMPLE_ZH,
       paragraphs: [],
@@ -2740,6 +2912,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     const metaStore = createSafeStore('SpeedReadPro_Meta');
     const textStore = createSafeStore('SpeedReadPro_Texts');
     const kvStore = createSafeStore('SpeedReadPro_KV');
+    const pdfStore = createSafeStore('SpeedReadPro_PDFs');
+    const imgStore = createSafeStore('SpeedReadPro_Images');
 
     // One-time migration from legacy monolithic 'books' store & localStorage
     async function migrateLegacyStorage() {
@@ -2831,6 +3005,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     async function dbDeleteBook(id) {
       await metaStore.removeItem(id);
       await textStore.removeItem(id);
+      await pdfStore.removeItem(id);
+      await imgStore.removeItem(id);
     }
 
     let saveProgressTimer = null;
@@ -2928,12 +3104,225 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       if (book.wpm) {
         state.wpm = book.wpm;
       }
+      // Load inline EPUB illustrations (if any) & check if original PDF binary is cached locally
+      state.currentBookImages = (await imgStore.getItem(book.id)) || {};
+      const localPdfBlob = await pdfStore.getItem(book.id);
+      const hasLocalPdf = Boolean(localPdfBlob);
+      const btnTogglePdf = document.getElementById('btnTogglePdfView');
+      if (btnTogglePdf) {
+        btnTogglePdf.style.display = hasLocalPdf ? 'inline-flex' : 'none';
+      }
+
       prepareBookParagraphs(text);
       buildToc();
       const targetP = typeof book.currentPIndex === 'number' ? book.currentPIndex : 0;
       const targetChunkInP = typeof book.currentChunkInP === 'number' ? book.currentChunkInP : 0;
-      renderWindow(targetP, targetChunkInP, true);
+
+      // Open original PDF view automatically for image-only/illustrated PDFs or if user last read in PDF mode
+      if (hasLocalPdf && (book.isImageOnlyPdf || book.preferPdfView)) {
+        await enterPdfViewMode(localPdfBlob, book.pdfPage || 1);
+      } else {
+        exitPdfViewMode(false);
+        renderWindow(targetP, targetChunkInP, true);
+      }
       await kvStore.setItem('last_book_id', book.id);
+    }
+
+    // --- Original Illustrated PDF Viewer Engine (Lazy High-DPI Canvas) ---
+    let activePdfDoc = null;
+    let pdfPageObserver = null;
+    const pdfRenderedPages = new Set();
+
+    function destroyActivePdf() {
+      if (pdfPageObserver) {
+        pdfPageObserver.disconnect();
+        pdfPageObserver = null;
+      }
+      pdfRenderedPages.clear();
+      if (activePdfDoc && typeof activePdfDoc.destroy === 'function') {
+        try { activePdfDoc.destroy(); } catch (e) {}
+      }
+      activePdfDoc = null;
+      const list = document.getElementById('pdfPagesList');
+      if (list) list.innerHTML = '';
+    }
+
+    async function renderPdfPageCanvas(pageNum, slot) {
+      if (!activePdfDoc || pdfRenderedPages.has(pageNum)) return;
+      pdfRenderedPages.add(pageNum);
+      try {
+        const page = await activePdfDoc.getPage(pageNum);
+        const containerW = Math.min(860, Math.max(280, window.innerWidth - 36));
+        const vp1 = page.getViewport({ scale: 1 });
+        const cssScale = (containerW / vp1.width) * state.pdfZoom;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const viewport = page.getViewport({ scale: cssScale * dpr });
+
+        const canvas = document.createElement('canvas');
+        canvas.className = 'pdf-page-canvas';
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        canvas.style.width = `${Math.round(vp1.width * cssScale)}px`;
+        canvas.style.height = `${Math.round(vp1.height * cssScale)}px`;
+
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        if (!activePdfDoc) return;
+
+        slot.innerHTML = '';
+        slot.appendChild(canvas);
+        const badge = document.createElement('div');
+        badge.className = 'pdf-page-badge';
+        badge.textContent = `第 ${pageNum} / ${state.pdfTotalPages} 页`;
+        slot.appendChild(badge);
+      } catch (e) {
+        pdfRenderedPages.delete(pageNum);
+      }
+    }
+
+    function unloadFarPdfPages(centerPage) {
+      const list = document.getElementById('pdfPagesList');
+      if (!list) return;
+      for (const p of Array.from(pdfRenderedPages)) {
+        if (Math.abs(p - centerPage) > 10) {
+          const slot = list.querySelector(`.pdf-page-slot[data-pdf-page="${p}"]`);
+          if (slot) {
+            slot.innerHTML = `<div class="pdf-page-placeholder">第 ${p} 页（滚动到此处自动加载）</div>`;
+          }
+          pdfRenderedPages.delete(p);
+        }
+      }
+    }
+
+    function updatePdfProgressUI(pageNum) {
+      const total = Math.max(1, state.pdfTotalPages || 1);
+      const clamped = Math.max(1, Math.min(total, pageNum));
+      state.pdfCurrentPage = clamped;
+      const exactPct = total > 1 ? ((clamped - 1) / (total - 1)) * 100 : 100;
+      const pctLabel = exactPct > 0 && exactPct < 10 ? exactPct.toFixed(1) : String(Math.round(exactPct));
+
+      const ind = document.getElementById('pdfPageIndicator');
+      if (ind) ind.textContent = `第 ${clamped} / ${total} 页`;
+      els.statProgress.textContent = `${pctLabel}%`;
+      els.progressFill.style.width = `${exactPct.toFixed(2)}%`;
+      els.statChunk.textContent = `PDF ${clamped}/${total}`;
+      const dockJumpRange = document.getElementById('dockJumpRange');
+      const dockJumpPct = document.getElementById('dockJumpPct');
+      if (dockJumpRange) dockJumpRange.value = Math.round(exactPct * 10);
+      if (dockJumpPct) dockJumpPct.textContent = `第 ${clamped}/${total} 页 · ${pctLabel}%`;
+
+      const book = state.books.find(b => b.id === state.currentBookId);
+      if (book) {
+        book.pdfPage = clamped;
+        book.progressPct = Math.round(exactPct);
+        book.preferPdfView = true;
+        book.updatedAt = Date.now();
+        scheduleSaveProgress();
+      }
+      updateBookTitleUI(0, Math.round(exactPct));
+    }
+
+    async function enterPdfViewMode(pdfBlob, startPage = 1) {
+      pause();
+      if (typeof pdfjsLib === 'undefined') {
+        alert('PDF 渲染库尚未加载，请检查网络后刷新页面。');
+        return;
+      }
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+      destroyActivePdf();
+      state.viewMode = 'pdf';
+      const pdfBox = document.getElementById('pdfViewerContainer');
+      const btnToggle = document.getElementById('btnTogglePdfView');
+      if (pdfBox) pdfBox.classList.add('active');
+      els.readerContainer.style.display = 'none';
+      els.rsvpCard.classList.remove('active');
+      if (btnToggle) {
+        btnToggle.style.display = 'inline-flex';
+        btnToggle.textContent = '📄 文字速读';
+      }
+
+      const list = document.getElementById('pdfPagesList');
+      list.innerHTML = '<div class="pdf-page-placeholder">正在加载原版图文 PDF…</div>';
+
+      try {
+        const buf = pdfBlob instanceof ArrayBuffer ? pdfBlob : await pdfBlob.arrayBuffer();
+        activePdfDoc = await pdfjsLib.getDocument({ data: buf }).promise;
+        state.pdfTotalPages = activePdfDoc.numPages;
+        state.pdfCurrentPage = Math.max(1, Math.min(activePdfDoc.numPages, startPage || 1));
+
+        const frag = document.createDocumentFragment();
+        for (let i = 1; i <= activePdfDoc.numPages; i++) {
+          const slot = document.createElement('div');
+          slot.className = 'pdf-page-slot';
+          slot.dataset.pdfPage = i;
+          slot.innerHTML = `<div class="pdf-page-placeholder">第 ${i} / ${activePdfDoc.numPages} 页</div>`;
+          frag.appendChild(slot);
+        }
+        list.innerHTML = '';
+        list.appendChild(frag);
+
+        pdfPageObserver = new IntersectionObserver(entries => {
+          let topVisiblePage = null;
+          for (const entry of entries) {
+            const pNum = Number(entry.target.dataset.pdfPage);
+            if (entry.isIntersecting) {
+              renderPdfPageCanvas(pNum, entry.target);
+              if (topVisiblePage === null || pNum < topVisiblePage) topVisiblePage = pNum;
+            }
+          }
+          if (topVisiblePage !== null) {
+            unloadFarPdfPages(topVisiblePage);
+          }
+        }, { rootMargin: '900px 0px' });
+
+        list.querySelectorAll('.pdf-page-slot').forEach(slot => pdfPageObserver.observe(slot));
+
+        const zoomLbl = document.getElementById('pdfZoomLabel');
+        if (zoomLbl) zoomLbl.textContent = `${Math.round(state.pdfZoom * 100)}%`;
+
+        updatePdfProgressUI(state.pdfCurrentPage);
+        jumpToPdfPage(state.pdfCurrentPage);
+      } catch (err) {
+        list.innerHTML = `<div class="pdf-page-placeholder">PDF 渲染失败：${escapeHtml(err.message || String(err))}</div>`;
+      }
+    }
+
+    function jumpToPdfPage(pageNum) {
+      const total = Math.max(1, state.pdfTotalPages || 1);
+      const clamped = Math.max(1, Math.min(total, Math.floor(Number(pageNum) || 1)));
+      const slot = document.querySelector(`.pdf-page-slot[data-pdf-page="${clamped}"]`);
+      if (slot) {
+        ignoreManualScrollUntil = Date.now() + 600;
+        slot.scrollIntoView({ behavior: 'auto', block: 'start' });
+        renderPdfPageCanvas(clamped, slot);
+        if (clamped + 1 <= total) {
+          const nextSlot = document.querySelector(`.pdf-page-slot[data-pdf-page="${clamped + 1}"]`);
+          if (nextSlot) renderPdfPageCanvas(clamped + 1, nextSlot);
+        }
+      }
+      updatePdfProgressUI(clamped);
+    }
+
+    function exitPdfViewMode(reRenderText = true) {
+      destroyActivePdf();
+      state.viewMode = 'text';
+      const pdfBox = document.getElementById('pdfViewerContainer');
+      if (pdfBox) pdfBox.classList.remove('active');
+      const btnToggle = document.getElementById('btnTogglePdfView');
+      if (btnToggle && btnToggle.style.display !== 'none') {
+        btnToggle.textContent = '🖼 原版图文';
+      }
+      const book = state.books.find(b => b.id === state.currentBookId);
+      if (book && book.preferPdfView) {
+        book.preferPdfView = false;
+        dbSaveBookMeta(book);
+      }
+      applyVisualClasses();
+      if (reRenderText) {
+        const targetP = book && typeof book.currentPIndex === 'number' ? book.currentPIndex : 0;
+        renderWindow(targetP, 0, true);
+      }
     }
 
     const BOOK_COVER_PALETTES = [
@@ -3206,6 +3595,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     function looksLikeStandaloneLine(line) {
       if (!line) return true;
       if (/^#{1,6}\s+/.test(line)) return true;
+      if (/^\[\[IMG:[^\]]+\]\]$/.test(line)) return true;
       if (/^(目录|总目录|章节目录|前言|序言|自序|后记|尾声|结语|附录|主要演员简介|Contents|Table of Contents|Prologue|Epilogue|Note|Theme)/i.test(line)) return true;
       if (/^(Season|Episode|Chapter|Part|Section|Book|Act)\s*\d+/i.test(line)) return true;
       if (/^S\d{1,2}E\d{1,2}\b/i.test(line)) return true;
@@ -3477,6 +3867,22 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       for (let pIndex = startP; pIndex < endP; pIndex++) {
         const rawPara = state.paragraphs[pIndex];
         if (!rawPara) continue;
+        const imgMatch = rawPara.match(/^\[\[IMG:([^\]]+)\]\]$/);
+        if (imgMatch) {
+          chunks.push({
+            text: '',
+            isImage: true,
+            imgKey: imgMatch[1],
+            units: 1,
+            pIndex,
+            headingLevel: 0,
+            isParagraphEnd: true,
+            hasHeavyPunct: false,
+            hasSoftPunct: false,
+            el: null
+          });
+          continue;
+        }
         const headingMatch = rawPara.match(/^(#{1,6})\s+(.*)$/);
         const headingLevel = headingMatch ? headingMatch[1].length : 0;
         const para = headingMatch ? headingMatch[2] : rawPara;
@@ -3646,6 +4052,49 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
       chunksSlice.forEach((chunk, offset) => {
         const idx = baseIndex + offset;
+        if (chunk.isImage) {
+          if (pEl) appendTocBadge(pEl);
+          currentP = chunk.pIndex;
+          const fig = document.createElement('figure');
+          fig.className = 'reader-figure';
+          fig.dataset.pIndex = currentP;
+          const imgObj = state.currentBookImages && state.currentBookImages[chunk.imgKey];
+          if (imgObj && imgObj.dataUrl) {
+            const img = document.createElement('img');
+            img.className = 'reader-inline-img chunk';
+            img.src = imgObj.dataUrl;
+            img.alt = imgObj.alt || '书籍插画';
+            img.loading = 'lazy';
+            img.dataset.index = idx;
+            img.addEventListener('click', e => {
+              e.stopPropagation();
+              const lb = document.getElementById('imgLightbox');
+              const pic = document.getElementById('imgLightboxPic');
+              if (lb && pic) {
+                pic.src = imgObj.dataUrl;
+                lb.classList.add('open');
+              }
+            });
+            chunk.el = img;
+            fig.appendChild(img);
+            if (imgObj.alt && imgObj.alt.length <= 80) {
+              const cap = document.createElement('figcaption');
+              cap.className = 'reader-figure-caption';
+              cap.textContent = imgObj.alt;
+              fig.appendChild(cap);
+            }
+          } else {
+            const ph = document.createElement('div');
+            ph.className = 'reader-figure-caption chunk';
+            ph.dataset.index = idx;
+            ph.textContent = '[插画仅缓存在导入该书的本机]';
+            chunk.el = ph;
+            fig.appendChild(ph);
+          }
+          frag.appendChild(fig);
+          pEl = null;
+          return;
+        }
         if (chunk.pIndex !== currentP) {
           if (pEl) appendTocBadge(pEl);
           currentP = chunk.pIndex;
@@ -3882,6 +4331,29 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         if (state.windowStartP > 0 && window.scrollY < 260) {
           prependPrevWindow();
         }
+        if (state.viewMode === 'pdf') {
+          if (Date.now() >= ignoreManualScrollUntil) {
+            const slots = document.querySelectorAll('.pdf-page-slot');
+            const focalY = window.innerHeight * 0.32;
+            let bestPage = state.pdfCurrentPage;
+            let bestDist = Infinity;
+            for (let i = 0; i < slots.length; i++) {
+              const r = slots[i].getBoundingClientRect();
+              if (r.bottom < 0) continue;
+              if (r.top > window.innerHeight) break;
+              const d = r.top <= focalY && r.bottom >= focalY ? 0 : Math.min(Math.abs(r.top - focalY), Math.abs(r.bottom - focalY));
+              if (d < bestDist) {
+                bestDist = d;
+                bestPage = Number(slots[i].dataset.pdfPage);
+                if (d === 0) break;
+              }
+            }
+            if (bestPage !== state.pdfCurrentPage) {
+              updatePdfProgressUI(bestPage);
+            }
+          }
+          return;
+        }
         syncPositionFromScroll();
       });
     }, { passive: true });
@@ -4037,6 +4509,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     function jumpToPageNumber(pageNum) {
+      if (state.viewMode === 'pdf') {
+        jumpToPdfPage(pageNum);
+        els.tocModal.classList.remove('open');
+        return;
+      }
       const totalPages = getTotalPages();
       const clamped = Math.max(1, Math.min(totalPages, Math.floor(Number(pageNum) || 1)));
       const targetOffset = (clamped - 1) * getCharsPerPage();
@@ -4118,9 +4595,10 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       document.documentElement.style.setProperty('--read-opacity', readOpacity.toFixed(2));
 
       // Mode visibility
-      const isRsvp = state.mode === 'rsvp';
+      const isPdf = state.viewMode === 'pdf';
+      const isRsvp = !isPdf && state.mode === 'rsvp';
       els.rsvpCard.classList.toggle('active', isRsvp);
-      els.readerContainer.style.display = isRsvp ? 'none' : 'block';
+      els.readerContainer.style.display = (isRsvp || isPdf) ? 'none' : 'block';
 
       els.floatingPointer.classList.toggle('active', !isRsvp && state.pointerStyle === 'laser');
       els.rhythmBar.classList.toggle('visible', state.visualBeat && state.isPlaying);
@@ -4354,6 +4832,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     function getChunkDurationMs(chunk) {
+      if (chunk && chunk.isImage) return 1800;
       // Base ms per unit (word or CJK char), factoring in 20s warmup if enabled
       const msPerUnit = 60000 / getEffectiveWpm();
       let duration = chunk.units * msPerUnit;
@@ -4678,6 +5157,36 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       updateHighlight(false);
     });
 
+    // PDF view mode toggle & zoom controls
+    document.getElementById('btnTogglePdfView').addEventListener('click', async () => {
+      if (state.viewMode === 'pdf') {
+        exitPdfViewMode(true);
+      } else if (state.currentBookId) {
+        const blob = await pdfStore.getItem(state.currentBookId);
+        if (blob) {
+          const book = state.books.find(b => b.id === state.currentBookId);
+          await enterPdfViewMode(blob, (book && book.pdfPage) || 1);
+        }
+      }
+    });
+    document.getElementById('btnPdfToText').addEventListener('click', () => exitPdfViewMode(true));
+    async function changePdfZoom(delta) {
+      state.pdfZoom = Math.max(0.7, Math.min(2.0, Math.round((state.pdfZoom + delta) * 100) / 100));
+      const lbl = document.getElementById('pdfZoomLabel');
+      if (lbl) lbl.textContent = `${Math.round(state.pdfZoom * 100)}%`;
+      if (state.viewMode === 'pdf' && state.currentBookId) {
+        const blob = await pdfStore.getItem(state.currentBookId);
+        if (blob) await enterPdfViewMode(blob, state.pdfCurrentPage);
+      }
+    }
+    document.getElementById('btnPdfZoomIn').addEventListener('click', () => changePdfZoom(0.15));
+    document.getElementById('btnPdfZoomOut').addEventListener('click', () => changePdfZoom(-0.15));
+
+    // Illustration Lightbox close
+    document.getElementById('imgLightbox').addEventListener('click', () => {
+      document.getElementById('imgLightbox').classList.remove('open');
+    });
+
     // Mobile settings drawer toggle
     document.getElementById('btnMobileSettings').addEventListener('click', () => {
       if (window.innerWidth <= 900) {
@@ -4699,6 +5208,10 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       pause();
       state.pendingChapters = null;
       state.pendingCover = null;
+      state.pendingPdfBlob = null;
+      state.pendingPdfNumPages = 0;
+      state.pendingPdfIsImageOnly = false;
+      state.pendingEpubImages = null;
       els.bookTitleInput.value = '';
       els.textInput.value = '';
       document.getElementById('importStatus').textContent = '';
@@ -4721,11 +5234,18 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       btn.textContent = '正在保存与排版...';
       try {
         const title = els.bookTitleInput.value.trim() || val.slice(0, 22).replace(/\s+/g, ' ') + '...';
+        const newBookId = 'book_' + Date.now();
+        const hasPdf = Boolean(state.pendingPdfBlob);
         const newBookMeta = {
-          id: 'book_' + Date.now(),
+          id: newBookId,
           title,
           textLength: val.length,
           hasLocalText: true,
+          hasPdfBinary: hasPdf,
+          isImageOnlyPdf: Boolean(state.pendingPdfIsImageOnly),
+          preferPdfView: hasPdf,
+          pdfNumPages: state.pendingPdfNumPages || 0,
+          pdfPage: 1,
           cloudTextUploaded: false,
           currentIndex: 0,
           progressPct: 0,
@@ -4736,8 +5256,18 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           bookmarks: [],
           updatedAt: Date.now()
         };
+        if (state.pendingPdfBlob) {
+          await pdfStore.setItem(newBookId, state.pendingPdfBlob);
+        }
+        if (state.pendingEpubImages && Object.keys(state.pendingEpubImages).length > 0) {
+          await imgStore.setItem(newBookId, state.pendingEpubImages);
+        }
         state.pendingChapters = null;
         state.pendingCover = null;
+        state.pendingPdfBlob = null;
+        state.pendingPdfNumPages = 0;
+        state.pendingPdfIsImageOnly = false;
+        state.pendingEpubImages = null;
         await dbSaveBookFull(newBookMeta, val);
         state.books.unshift(newBookMeta);
         await loadBook(newBookMeta);
@@ -5500,6 +6030,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
     document.getElementById('dockJumpRange').addEventListener('input', e => {
       const exactPct = Number(e.target.value) / 10;
+      if (state.viewMode === 'pdf') {
+        const targetPage = Math.max(1, Math.round((exactPct / 100) * Math.max(1, state.pdfTotalPages - 1)) + 1);
+        jumpToPdfPage(targetPage);
+        return;
+      }
       const targetOffset = Math.round((exactPct / 100) * state.totalChars);
       if (state.paragraphs.length > 0) {
         pause();
@@ -5521,6 +6056,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      state.pendingPdfNumPages = pdf.numPages;
       const pages = [];
       const pageCharOffsets = {};
       let accChars = 0;
@@ -5597,9 +6133,51 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       return pages.join('\n\n');
     }
 
-    function extractStructuredTextFromHtml(root) {
+    function compressInlineImageBlob(blob) {
+      return new Promise(resolve => {
+        const img = new Image();
+        const url = URL.createObjectURL(blob);
+        img.onload = () => {
+          try {
+            const maxW = 960;
+            const maxH = 1280;
+            let w = img.naturalWidth || img.width || maxW;
+            let h = img.naturalHeight || img.height || maxH;
+            // Skip tiny decorative 1px/icon images
+            if (w < 36 && h < 36) {
+              URL.revokeObjectURL(url);
+              resolve(null);
+              return;
+            }
+            const scale = Math.min(maxW / w, maxH / h, 1);
+            w = Math.max(1, Math.round(w * scale));
+            h = Math.max(1, Math.round(h * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+            URL.revokeObjectURL(url);
+            resolve(dataUrl);
+          } catch (e) {
+            URL.revokeObjectURL(url);
+            resolve(null);
+          }
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(null);
+        };
+        img.src = url;
+      });
+    }
+
+    function extractStructuredTextFromHtml(root, onImage = null) {
       if (!root) return '';
-      const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'TR', 'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'DT', 'DD', 'PRE']);
+      const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'TR', 'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'DT', 'DD', 'PRE', 'FIGURE']);
       const parts = [];
       function walk(node) {
         if (!node) return;
@@ -5608,9 +6186,18 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           return;
         }
         if (node.nodeType !== 1) return;
-        const tag = node.tagName;
+        const tag = (node.tagName || '').toUpperCase();
         if (tag === 'BR') {
           parts.push('\n');
+          return;
+        }
+        if (onImage && (tag === 'IMG' || tag === 'IMAGE')) {
+          const src = node.getAttribute('src') || node.getAttribute('xlink:href') || node.getAttribute('href') || '';
+          const alt = (node.getAttribute('alt') || '').trim();
+          const token = src ? onImage(src, alt) : null;
+          if (token) {
+            parts.push(`\n\n[[IMG:${token}]]\n\n`);
+          }
           return;
         }
         const isBlock = BLOCK_TAGS.has(tag);
@@ -5647,17 +6234,22 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
       if (lower.endsWith('.pdf')) {
         try {
+          state.pendingPdfBlob = file;
           const extracted = await parsePdfFile(file, setStatus);
+          if (!els.bookTitleInput.value.trim()) {
+            els.bookTitleInput.value = file.name.replace(/\.pdf$/i, '');
+          }
           if (!extracted.trim()) {
-            setStatus('未提取到文字内容（可能是纯图片扫描版 PDF）');
+            state.pendingPdfIsImageOnly = true;
+            els.textInput.value = `《${els.bookTitleInput.value}》为原版图文/扫描 PDF（共 ${state.pendingPdfNumPages || '?'} 页），已自动启用「🖼 原版图文」高清阅读模式。`;
+            setStatus(`已载入图文 PDF（共 ${state.pendingPdfNumPages} 页），点击「存入书架并开始」即可看图`);
           } else {
+            state.pendingPdfIsImageOnly = false;
             els.textInput.value = extracted;
-            if (!els.bookTitleInput.value.trim()) {
-              els.bookTitleInput.value = file.name.replace(/\.pdf$/i, '');
-            }
-            setStatus(`已提取正文内容：${file.name}`);
+            setStatus(`已导入 PDF（共 ${state.pendingPdfNumPages} 页，支持「原版图文」与「文字速读」双模式）：${file.name}`);
           }
         } catch (err) {
+          state.pendingPdfBlob = null;
           setStatus(`PDF 导入失败：${err.message}`);
         } finally {
           e.target.value = '';
@@ -5815,17 +6407,30 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           const chapters = [];
           const fileStartOffset = {};
           const fileAnchorOffset = {};
+          const epubImageRefs = []; // [{ key, zipPath, alt }]
+          const seenImgPathToKey = new Map();
           let accChars = 0;
 
           for (let i = 0; i < paths.length; i++) {
             setStatus(`正在提取第 ${i + 1} / ${paths.length} 章...`);
             const p = paths[i];
+            const chapDir = p.includes('/') ? p.slice(0, p.lastIndexOf('/') + 1) : '';
             const htmlStr = await zip.files[p].async('text');
             const doc = parser.parseFromString(htmlStr, 'text/html');
             doc.querySelectorAll('script, style, nav').forEach(el => el.remove());
 
             fileStartOffset[p] = accChars;
-            const text = extractStructuredTextFromHtml(doc.body);
+            const text = extractStructuredTextFromHtml(doc.body, (src, alt) => {
+              if (/^https?:|^data:/i.test(src)) return null;
+              const imgZipPath = resolveZipPath(chapDir, src);
+              if (!imgZipPath || !zip.file(imgZipPath)) return null;
+              if (seenImgPathToKey.has(imgZipPath)) return seenImgPathToKey.get(imgZipPath);
+              if (epubImageRefs.length >= 160) return null; // keep browser memory safe
+              const key = `img_${epubImageRefs.length + 1}`;
+              seenImgPathToKey.set(imgZipPath, key);
+              epubImageRefs.push({ key, zipPath: imgZipPath, alt });
+              return key;
+            });
 
             // Resolve #fragment anchor offsets inside this chapter if needed by TOC
             const neededFrags = rawToc.filter(t => t.filePath === p && t.fragment);
@@ -5876,7 +6481,25 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           if (!els.bookTitleInput.value.trim()) {
             els.bookTitleInput.value = file.name.replace(/\.(epub\.zip|epub|zip)$/i, '');
           }
-          setStatus(`已提取正文内容${state.pendingChapters ? `（含 ${state.pendingChapters.length} 条目录）` : ''}：${file.name}`);
+          // Compress & pack extracted EPUB inline illustrations
+          let imgCount = 0;
+          if (epubImageRefs.length > 0) {
+            const imgMap = {};
+            for (let k = 0; k < epubImageRefs.length; k++) {
+              const ref = epubImageRefs[k];
+              setStatus(`正在处理插画 ${k + 1} / ${epubImageRefs.length}...`);
+              try {
+                const blob = await zip.file(ref.zipPath).async('blob');
+                const dataUrl = await compressInlineImageBlob(blob);
+                if (dataUrl) {
+                  imgMap[ref.key] = { dataUrl, alt: ref.alt };
+                  imgCount++;
+                }
+              } catch (e) {}
+            }
+            if (imgCount > 0) state.pendingEpubImages = imgMap;
+          }
+          setStatus(`已提取正文${state.pendingChapters ? `（${state.pendingChapters.length} 条目录` : ''}${imgCount > 0 ? `${state.pendingChapters ? ' · ' : '（'}${imgCount} 张插画` : ''}${state.pendingChapters || imgCount > 0 ? '）' : ''}：${file.name}`);
         } catch (err) {
           setStatus(`导入失败：${err.message}`);
         } finally {
