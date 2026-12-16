@@ -1975,15 +1975,47 @@
       flex-direction: column;
       align-items: center;
       position: relative;
-      min-height: 420px;
+      min-height: 360px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
     .pdf-page-canvas {
-      max-width: 100%;
-      height: auto;
       border-radius: 8px;
       box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
       background: #ffffff;
       display: block;
+    }
+    .pdf-missing-banner {
+      display: none;
+      width: 100%;
+      max-width: min(760px, 100%);
+      margin: 8px auto 16px;
+      padding: 18px 20px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      flex-direction: column;
+      gap: 10px;
+      line-height: 1.6;
+    }
+    .pdf-missing-banner.active {
+      display: flex;
+    }
+    .pdf-missing-banner-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .pdf-missing-banner-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .pdf-missing-banner-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 4px;
     }
     .pdf-page-placeholder {
       width: min(760px, 100%);
@@ -2350,6 +2382,14 @@
 
     <section class="stage" id="stage">
       <!-- Original Illustrated PDF View -->
+      <input type="file" id="attachLocalPdfInput" accept=".pdf,application/pdf" style="display:none;" />
+      <div class="pdf-missing-banner" id="pdfMissingBanner">
+        <div class="pdf-missing-banner-title" id="pdfMissingTitle">🖼 本书为原版图文 PDF</div>
+        <div class="pdf-missing-banner-desc" id="pdfMissingDesc">原 PDF 文件仅保存在最初导入它的设备（未随云端同步传输）。点击下方按钮从本机「文件」App 选中同一份 PDF，即可在当前设备高清查看全书图画（阅读页码已自动同步）。</div>
+        <div class="pdf-missing-banner-actions">
+          <button class="btn-primary" id="btnAttachLocalPdf" type="button">📂 从本机载入原 PDF</button>
+        </div>
+      </div>
       <div class="pdf-viewer-container" id="pdfViewerContainer">
         <div class="pdf-toolbar">
           <div class="pdf-toolbar-info">
@@ -3106,11 +3146,39 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }
       // Load inline EPUB illustrations (if any) & check if original PDF binary is cached locally
       state.currentBookImages = (await imgStore.getItem(book.id)) || {};
-      const localPdfBlob = await pdfStore.getItem(book.id);
+      let localPdfBlob = null;
+      try {
+        localPdfBlob = await pdfStore.getItem(book.id);
+      } catch (e) {
+        localPdfBlob = null;
+      }
       const hasLocalPdf = Boolean(localPdfBlob);
+      const isSyncedPdfMissingLocal = !hasLocalPdf && Boolean(book.hasPdfBinary || book.isImageOnlyPdf);
       const btnTogglePdf = document.getElementById('btnTogglePdfView');
+      const missingBanner = document.getElementById('pdfMissingBanner');
       if (btnTogglePdf) {
-        btnTogglePdf.style.display = hasLocalPdf ? 'inline-flex' : 'none';
+        if (hasLocalPdf) {
+          btnTogglePdf.style.display = 'inline-flex';
+          btnTogglePdf.textContent = '🖼 原版图文';
+        } else if (isSyncedPdfMissingLocal) {
+          btnTogglePdf.style.display = 'inline-flex';
+          btnTogglePdf.textContent = '📂 载入原 PDF';
+        } else {
+          btnTogglePdf.style.display = 'none';
+        }
+      }
+      if (missingBanner) {
+        if (isSyncedPdfMissingLocal) {
+          const titleEl = document.getElementById('pdfMissingTitle');
+          const descEl = document.getElementById('pdfMissingDesc');
+          const totalP = book.pdfNumPages ? `（共 ${book.pdfNumPages} 页）` : '';
+          const syncP = book.pdfPage ? `当前云同步页码：第 ${book.pdfPage} 页。` : '';
+          if (titleEl) titleEl.textContent = `🖼 本书为原版图文 PDF${totalP}`;
+          if (descEl) descEl.textContent = `原 PDF 文件仅保存在最初导入它的设备（GitHub Gist 不传输大体积 PDF 原文件）。${syncP}点击下方按钮从本机「文件」App 选中同一份 PDF，即可在当前设备直接高清看图。`;
+          missingBanner.classList.add('active');
+        } else {
+          missingBanner.classList.remove('active');
+        }
       }
 
       prepareBookParagraphs(text);
@@ -3133,6 +3201,33 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     let pdfPageObserver = null;
     const pdfRenderedPages = new Set();
 
+    function isMobileOrTabletDevice() {
+      return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') ||
+        (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+    }
+
+    function releaseSlotCanvases(container) {
+      if (!container) return;
+      container.querySelectorAll('canvas').forEach(c => {
+        try {
+          c.width = 0;
+          c.height = 0;
+        } catch (e) {}
+      });
+    }
+
+    async function openPdfDocumentSafe(arrayBuf) {
+      const makeBytes = () => new Uint8Array(arrayBuf).slice();
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        return await pdfjsLib.getDocument({ data: makeBytes(), isEvalSupported: false }).promise;
+      } catch (firstErr) {
+        // Fallback for iOS/iPadOS Safari when external worker fails to load or initialize
+        return await pdfjsLib.getDocument({ data: makeBytes(), disableWorker: true, isEvalSupported: false }).promise;
+      }
+    }
+
     function destroyActivePdf() {
       if (pdfPageObserver) {
         pdfPageObserver.disconnect();
@@ -3144,7 +3239,10 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }
       activePdfDoc = null;
       const list = document.getElementById('pdfPagesList');
-      if (list) list.innerHTML = '';
+      if (list) {
+        releaseSlotCanvases(list);
+        list.innerHTML = '';
+      }
     }
 
     async function renderPdfPageCanvas(pageNum, slot) {
@@ -3152,22 +3250,43 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       pdfRenderedPages.add(pageNum);
       try {
         const page = await activePdfDoc.getPage(pageNum);
-        const containerW = Math.min(860, Math.max(280, window.innerWidth - 36));
+        const isMobile = isMobileOrTabletDevice();
+        const containerW = Math.min(860, Math.max(260, window.innerWidth - (isMobile ? 24 : 36)));
         const vp1 = page.getViewport({ scale: 1 });
         const cssScale = (containerW / vp1.width) * state.pdfZoom;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const viewport = page.getViewport({ scale: cssScale * dpr });
+        const maxDpr = isMobile ? 1.5 : 2;
+        const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+        // Guard against iOS Safari per-canvas pixel limit (~16M pixels)
+        let renderScale = cssScale * dpr;
+        const estPixels = (vp1.width * renderScale) * (vp1.height * renderScale);
+        const maxPixels = isMobile ? 6000000 : 16000000;
+        if (estPixels > maxPixels) {
+          renderScale *= Math.sqrt(maxPixels / estPixels);
+        }
+        const viewport = page.getViewport({ scale: renderScale });
 
         const canvas = document.createElement('canvas');
         canvas.className = 'pdf-page-canvas';
         canvas.width = Math.max(1, Math.round(viewport.width));
         canvas.height = Math.max(1, Math.round(viewport.height));
-        canvas.style.width = `${Math.round(vp1.width * cssScale)}px`;
-        canvas.style.height = `${Math.round(vp1.height * cssScale)}px`;
+        const cssW = Math.round(vp1.width * cssScale);
+        const cssH = Math.round(vp1.height * cssScale);
+        canvas.style.width = `${cssW}px`;
+        canvas.style.height = `${cssH}px`;
 
-        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-        if (!activePdfDoc) return;
+        const ctx = canvas.getContext('2d', { alpha: false });
+        if (!ctx) throw new Error('画布上下文创建失败');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        if (typeof page.cleanup === 'function') {
+          try { page.cleanup(); } catch (e) {}
+        }
+        if (!activePdfDoc) {
+          canvas.width = 0;
+          canvas.height = 0;
+          return;
+        }
 
+        releaseSlotCanvases(slot);
         slot.innerHTML = '';
         slot.appendChild(canvas);
         const badge = document.createElement('div');
@@ -3176,16 +3295,25 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         slot.appendChild(badge);
       } catch (e) {
         pdfRenderedPages.delete(pageNum);
+        if (slot && activePdfDoc) {
+          slot.innerHTML = `<div class="pdf-page-placeholder" style="cursor:pointer;padding:16px;text-align:center;">第 ${pageNum} 页加载中断，轻点重试</div>`;
+          slot.onclick = () => {
+            slot.onclick = null;
+            renderPdfPageCanvas(pageNum, slot);
+          };
+        }
       }
     }
 
     function unloadFarPdfPages(centerPage) {
       const list = document.getElementById('pdfPagesList');
       if (!list) return;
+      const keepRadius = isMobileOrTabletDevice() ? 4 : 10;
       for (const p of Array.from(pdfRenderedPages)) {
-        if (Math.abs(p - centerPage) > 10) {
+        if (Math.abs(p - centerPage) > keepRadius) {
           const slot = list.querySelector(`.pdf-page-slot[data-pdf-page="${p}"]`);
           if (slot) {
+            releaseSlotCanvases(slot);
             slot.innerHTML = `<div class="pdf-page-placeholder">第 ${p} 页（滚动到此处自动加载）</div>`;
           }
           pdfRenderedPages.delete(p);
@@ -3246,8 +3374,17 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       list.innerHTML = '<div class="pdf-page-placeholder">正在加载原版图文 PDF…</div>';
 
       try {
-        const buf = pdfBlob instanceof ArrayBuffer ? pdfBlob : await pdfBlob.arrayBuffer();
-        activePdfDoc = await pdfjsLib.getDocument({ data: buf }).promise;
+        let buf;
+        if (pdfBlob instanceof ArrayBuffer) {
+          buf = pdfBlob;
+        } else if (ArrayBuffer.isView(pdfBlob)) {
+          buf = pdfBlob.buffer.slice(pdfBlob.byteOffset, pdfBlob.byteOffset + pdfBlob.byteLength);
+        } else if (pdfBlob && typeof pdfBlob.arrayBuffer === 'function') {
+          buf = await pdfBlob.arrayBuffer();
+        } else {
+          throw new Error('本地 PDF 缓存格式异常，请重新载入原 PDF 文件。');
+        }
+        activePdfDoc = await openPdfDocumentSafe(buf);
         state.pdfTotalPages = activePdfDoc.numPages;
         state.pdfCurrentPage = Math.max(1, Math.min(activePdfDoc.numPages, startPage || 1));
 
@@ -3262,6 +3399,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         list.innerHTML = '';
         list.appendChild(frag);
 
+        const obsMargin = isMobileOrTabletDevice() ? '450px 0px' : '900px 0px';
         pdfPageObserver = new IntersectionObserver(entries => {
           let topVisiblePage = null;
           for (const entry of entries) {
@@ -3274,7 +3412,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           if (topVisiblePage !== null) {
             unloadFarPdfPages(topVisiblePage);
           }
-        }, { rootMargin: '900px 0px' });
+        }, { rootMargin: obsMargin });
 
         list.querySelectorAll('.pdf-page-slot').forEach(slot => pdfPageObserver.observe(slot));
 
@@ -5157,7 +5295,36 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       updateHighlight(false);
     });
 
-    // PDF view mode toggle & zoom controls
+    // PDF view mode toggle, cross-device local PDF attach & zoom controls
+    function triggerAttachLocalPdf() {
+      const inp = document.getElementById('attachLocalPdfInput');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    }
+    document.getElementById('btnAttachLocalPdf').addEventListener('click', triggerAttachLocalPdf);
+    document.getElementById('attachLocalPdfInput').addEventListener('change', async e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file || !state.currentBookId) return;
+      try {
+        const buf = await file.arrayBuffer();
+        await pdfStore.setItem(state.currentBookId, buf);
+        const book = state.books.find(b => b.id === state.currentBookId);
+        if (book) {
+          book.hasPdfBinary = true;
+          book.preferPdfView = true;
+          await dbSaveBookMeta(book);
+        }
+        const missingBanner = document.getElementById('pdfMissingBanner');
+        if (missingBanner) missingBanner.classList.remove('active');
+        await enterPdfViewMode(buf, (book && book.pdfPage) || 1);
+      } catch (err) {
+        alert('载入原 PDF 失败：' + (err && err.message ? err.message : err));
+      } finally {
+        e.target.value = '';
+      }
+    });
     document.getElementById('btnTogglePdfView').addEventListener('click', async () => {
       if (state.viewMode === 'pdf') {
         exitPdfViewMode(true);
@@ -5166,6 +5333,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         if (blob) {
           const book = state.books.find(b => b.id === state.currentBookId);
           await enterPdfViewMode(blob, (book && book.pdfPage) || 1);
+        } else {
+          triggerAttachLocalPdf();
         }
       }
     });
@@ -6055,13 +6224,20 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
       const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      // Store raw ArrayBuffer (NOT File) so iOS/iPadOS Safari IndexedDB always reads it back cleanly
+      state.pendingPdfBlob = arrayBuffer;
+      const pdf = await openPdfDocumentSafe(arrayBuffer);
       state.pendingPdfNumPages = pdf.numPages;
       const pages = [];
       const pageCharOffsets = {};
       let accChars = 0;
 
       for (let i = 1; i <= pdf.numPages; i++) {
+        // Fast-path for comics / pure scanned PDFs: if first 8 pages have zero text, skip scanning remaining pages
+        if (i === 9 && accChars === 0 && pdf.numPages > 12) {
+          onStatus(`检测到纯图画/漫画 PDF（共 ${pdf.numPages} 页），正在快速载入...`);
+          break;
+        }
         onStatus(`正在解析 PDF 第 ${i} / ${pdf.numPages} 页...`);
         const page = await pdf.getPage(i);
         if (i === 1) {
@@ -6074,6 +6250,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
             canvas.height = Math.max(1, Math.round(vp.height));
             await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
             state.pendingCover = canvas.toDataURL('image/jpeg', 0.72);
+            canvas.width = 0;
+            canvas.height = 0;
           } catch (e) {}
         }
         const content = await page.getTextContent();
@@ -6090,6 +6268,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           }
           pageText += item.str;
           if (y !== null) lastY = y;
+        }
+        if (typeof page.cleanup === 'function') {
+          try { page.cleanup(); } catch (e) {}
         }
         const cleaned = pageText.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
         pageCharOffsets[i - 1] = accChars;
@@ -6234,7 +6415,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
       if (lower.endsWith('.pdf')) {
         try {
-          state.pendingPdfBlob = file;
+          state.pendingPdfBlob = null;
           const extracted = await parsePdfFile(file, setStatus);
           if (!els.bookTitleInput.value.trim()) {
             els.bookTitleInput.value = file.name.replace(/\.pdf$/i, '');
