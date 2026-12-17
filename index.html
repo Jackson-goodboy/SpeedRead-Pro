@@ -456,6 +456,67 @@
       }
     }
 
+  
+    /* Bookshelf Search Bar */
+    .shelf-search-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 12px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--text) 5%, var(--bg));
+      border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .shelf-search-bar:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+    .shelf-search-icon {
+      font-size: 14px;
+      opacity: 0.65;
+      flex-shrink: 0;
+    }
+    .shelf-search-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 13.5px;
+      font-family: inherit;
+    }
+    .shelf-search-input::placeholder {
+      color: var(--text-muted);
+    }
+    .shelf-search-clear {
+      display: none;
+      border: none !important;
+      background: color-mix(in srgb, var(--text) 10%, transparent) !important;
+      color: var(--text-muted) !important;
+      width: 22px !important;
+      height: 22px !important;
+      min-width: 22px !important;
+      padding: 0 !important;
+      border-radius: 999px !important;
+      font-size: 11px !important;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .shelf-search-clear.visible {
+      display: inline-flex;
+    }
+    .shelf-search-count {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -3137,6 +3198,12 @@
         <input type="range" id="rangeJump" min="0" max="100" value="0" />
         <span id="valJumpPct" style="min-width:40px; text-align:right; font-weight:600; color:var(--accent);">0%</span>
       </div>
+      <div class="shelf-search-bar">
+        <span class="shelf-search-icon">🔍</span>
+        <input type="text" id="shelfSearchInput" class="shelf-search-input" placeholder="搜索书架书名（支持中英文、空格多词匹配）..." autocomplete="off" />
+        <button type="button" id="btnClearShelfSearch" class="shelf-search-clear" title="清空搜索">✕</button>
+        <span id="shelfSearchCount" class="shelf-search-count"></span>
+      </div>
       <input type="file" id="coverUploadInput" accept="image/*" style="display:none" />
       <div class="book-list shelf-grid" id="bookList"></div>
       <div class="modal-footer">
@@ -4021,14 +4088,49 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         b.classList.toggle('active', b.dataset.shelfview === (isGrid ? 'grid' : 'list'));
       });
 
+      const shelfSearchEl = document.getElementById('shelfSearchInput');
+      const shelfClearEl = document.getElementById('btnClearShelfSearch');
+      const shelfCountEl = document.getElementById('shelfSearchCount');
+      const rawQuery = shelfSearchEl ? shelfSearchEl.value.trim() : '';
+      if (shelfClearEl) shelfClearEl.classList.toggle('visible', rawQuery.length > 0);
+
       if (state.books.length === 0) {
+        if (shelfCountEl) shelfCountEl.textContent = '';
         els.bookList.classList.remove('shelf-grid');
         els.bookList.innerHTML = '<div style="text-align:center; padding:36px 20px; color:var(--text-muted); font-size:13px;">书架还是空的，点击下方「导入新书」即可永久保存 PDF / EPUB / TXT 并自动记忆阅读进度。</div>';
         return;
       }
 
+      const keywords = rawQuery ? rawQuery.toLowerCase().split(/\s+/).filter(Boolean) : [];
+      const filteredBooks = keywords.length === 0
+        ? state.books
+        : state.books.filter(book => {
+            const haystack = `${book.title || ''} ${cleanDisplayBookTitle(book.title || '')}`.toLowerCase();
+            return keywords.every(kw => haystack.includes(kw));
+          });
+
+      if (shelfCountEl) {
+        shelfCountEl.textContent = keywords.length > 0
+          ? `找到 ${filteredBooks.length} / ${state.books.length} 本`
+          : `共 ${state.books.length} 本`;
+      }
+
+      if (filteredBooks.length === 0) {
+        els.bookList.classList.remove('shelf-grid');
+        els.bookList.innerHTML = `<div style="text-align:center; padding:36px 20px; color:var(--text-muted); font-size:13px;">未找到包含「${escapeHtml(rawQuery)}」的书籍<br><button type="button" id="btnResetEmptyShelfSearch" style="margin-top:12px;">清空搜索</button></div>`;
+        const resetBtn = document.getElementById('btnResetEmptyShelfSearch');
+        if (resetBtn && shelfSearchEl) {
+          resetBtn.addEventListener('click', () => {
+            shelfSearchEl.value = '';
+            renderBookshelf();
+            shelfSearchEl.focus();
+          });
+        }
+        return;
+      }
+
       els.bookList.innerHTML = '';
-      state.books.forEach(book => {
+      filteredBooks.forEach(book => {
         const isCurrent = book.id === state.currentBookId;
         const pct = book.progressPct || 0;
         const dateStr = new Date(book.updatedAt || Date.now()).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -6718,6 +6820,25 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         renderBookshelf();
       });
     });
+    const shelfSearchInputEl = document.getElementById('shelfSearchInput');
+    const btnClearShelfSearchEl = document.getElementById('btnClearShelfSearch');
+    if (shelfSearchInputEl) {
+      shelfSearchInputEl.addEventListener('input', () => renderBookshelf());
+      shelfSearchInputEl.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && shelfSearchInputEl.value) {
+          e.stopPropagation();
+          shelfSearchInputEl.value = '';
+          renderBookshelf();
+        }
+      });
+    }
+    if (btnClearShelfSearchEl && shelfSearchInputEl) {
+      btnClearShelfSearchEl.addEventListener('click', () => {
+        shelfSearchInputEl.value = '';
+        renderBookshelf();
+        shelfSearchInputEl.focus();
+      });
+    }
     document.getElementById('coverUploadInput').addEventListener('change', async e => {
       const file = e.target.files[0];
       e.target.value = '';
