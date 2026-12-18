@@ -517,6 +517,87 @@
       flex-shrink: 0;
     }
 
+  
+    /* Strict Scroll Isolation for Bookshelf & All Modals */
+    html.modal-scroll-locked,
+    body.modal-scroll-locked {
+      overflow: hidden !important;
+      overscroll-behavior: none !important;
+    }
+    body.modal-scroll-locked {
+      position: fixed !important;
+      left: 0 !important;
+      right: 0 !important;
+      width: 100% !important;
+    }
+    .modal-backdrop {
+      overscroll-behavior: contain;
+      touch-action: none;
+    }
+    .modal {
+      overscroll-behavior: contain;
+    }
+    .book-list,
+    .book-list.shelf-grid,
+    .toc-list,
+    .bookmark-list,
+    .notes-list,
+    .search-results,
+    .dict-body,
+    .modal textarea {
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+
+  
+    /* Bilingual Dictionary & Phonetic Enhancements */
+    .dict-phonetic {
+      font-family: "Lucida Grande", "Segoe UI", system-ui, sans-serif;
+      font-size: 13.5px;
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+    }
+    .dict-phonetic:empty {
+      display: none;
+    }
+    .dict-def-zh {
+      margin-top: 4px;
+      color: var(--text);
+      font-size: 13.5px;
+      line-height: 1.55;
+      opacity: 0.92;
+    }
+    .dict-def-en {
+      color: var(--text-muted);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .dict-example-zh {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      padding-left: 10px;
+      border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+    .dict-wiki-bi-zh {
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .dict-wiki-bi-en {
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--text-muted);
+      padding-top: 8px;
+      border-top: 1px dashed color-mix(in srgb, var(--border) 75%, transparent);
+    }
+
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -5033,7 +5114,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     window.addEventListener('scroll', () => {
-      if (state.mode === 'rsvp' || scrollCheckRaf) return;
+      if (document.body.classList.contains('modal-scroll-locked') || state.mode === 'rsvp' || scrollCheckRaf) return;
       scrollCheckRaf = requestAnimationFrame(() => {
         scrollCheckRaf = null;
         if (state.windowEndP < state.paragraphs.length) {
@@ -7632,14 +7713,14 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       setTimeout(() => copyBar.classList.remove('visible'), 900);
     });
 
-    // --- Built-in Dictionary, Idiom & Cultural Allusion Lookup ---
+    // --- Built-in Bilingual Dictionary, IPA Phonetics, Human Audio & Cultural Allusion Lookup ---
     const dictModal = document.getElementById('dictModal');
     const dictWordTitle = document.getElementById('dictWordTitle');
     const dictPhonetic = document.getElementById('dictPhonetic');
     const dictBody = document.getElementById('dictBody');
     const dictExtLinks = document.getElementById('dictExtLinks');
     const dictBtn = document.getElementById('dictSelectionBtn');
-    const dictState = { term: '', summaryForNote: '', audioUrl: '' };
+    const dictState = { term: '', summaryForNote: '', audioUrl: '', activeAudio: null };
 
     function fetchJsonWithTimeout(url, timeoutMs = 5500) {
       const ctrl = new AbortController();
@@ -7650,24 +7731,131 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         .finally(() => clearTimeout(t));
     }
 
-    function speakText(text) {
-      if (!text) return;
+    // Translate text cleanly using Google Translate (gtx) with MyMemory fallback
+    async function translateTextBilingual(text, from = 'en', to = 'zh-CN') {
+      const clean = String(text || '').trim();
+      if (!clean) return '';
+      try {
+        const gUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}&dt=t&q=${encodeURIComponent(clean.slice(0, 1400))}`;
+        const gData = await fetchJsonWithTimeout(gUrl, 5000);
+        if (Array.isArray(gData) && Array.isArray(gData[0])) {
+          const joined = gData[0].map(seg => (Array.isArray(seg) && seg[0] ? seg[0] : '')).join('').trim();
+          if (joined) return joined;
+        }
+      } catch (e) {}
+      try {
+        const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean.slice(0, 420))}&langpair=${encodeURIComponent(from)}|${encodeURIComponent(to)}`;
+        const mmData = await fetchJsonWithTimeout(mmUrl, 5000);
+        const txt = mmData && mmData.responseData && mmData.responseData.translatedText
+          ? String(mmData.responseData.translatedText).trim()
+          : '';
+        if (txt && !/^MYMEMORY WARNING/i.test(txt)) return txt;
+      } catch (e) {}
+      return '';
+    }
+
+    // Extract IPA phonetic from Wiktionary wikitext if Free Dictionary API omits it (e.g. Brahman)
+    function extractIpaFromWiktionary(wiktJson) {
+      if (!wiktJson || !wiktJson.query || !wiktJson.query.pages) return '';
+      const pages = Object.values(wiktJson.query.pages);
+      for (const p of pages) {
+        const rev = p && p.revisions && p.revisions[0];
+        const content = rev && ((rev.slots && rev.slots.main && rev.slots.main['*']) || rev['*'] || '');
+        if (!content) continue;
+        // Match {{IPA|en|/ˈbɹɑːmən/|...}} or {{IPA|en|[...]}}
+        const m = content.match(/\{\{IPA\|en\|([^}]+)\}\}/i);
+        if (m && m[1]) {
+          const parts = m[1].split('|').map(s => s.trim()).filter(s => /^(\/|\[).+(\/|\])$/.test(s));
+          if (parts.length > 0) return parts[0];
+        }
+      }
+      return '';
+    }
+
+    // Pick a natural human TTS voice and strictly blacklist macOS novelty/creepy voices
+    const NOVELTY_VOICE_RE = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Deranged|Good News|Hysterical|Jester|Organ|Ralph|Superstar|Trinoids|Whisper|Wobble|Zarvox|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Fred|Junior|Kathy|Princess/i;
+    const PREFERRED_EN_VOICES = ['Samantha', 'Ava', 'Allison', 'Google US English', 'Daniel', 'Karen', 'Moira', 'Tessa', 'Alex', 'Microsoft Aria', 'Microsoft Jenny', 'Google UK English Female'];
+    const PREFERRED_ZH_VOICES = ['Tingting', 'Ting-Ting', 'Meijia', 'Sinji', 'Google 普通话', 'Microsoft Xiaoxiao'];
+
+    function pickBestHumanVoice(isChinese) {
+      if (typeof speechSynthesis === 'undefined') return null;
+      const voices = speechSynthesis.getVoices() || [];
+      if (!voices.length) return null;
+      const langPrefix = isChinese ? 'zh' : 'en';
+      const safeVoices = voices.filter(v =>
+        v.lang && v.lang.toLowerCase().startsWith(langPrefix) && !NOVELTY_VOICE_RE.test(v.name || '')
+      );
+      if (!safeVoices.length) return null;
+      const prefs = isChinese ? PREFERRED_ZH_VOICES : PREFERRED_EN_VOICES;
+      for (const pref of prefs) {
+        const hit = safeVoices.find(v => (v.name || '').toLowerCase().includes(pref.toLowerCase()));
+        if (hit) return hit;
+      }
+      const usOrCn = safeVoices.find(v => /en-US|zh-CN/i.test(v.lang));
+      return usOrCn || safeVoices[0];
+    }
+
+    function speakWithSafeTTS(text) {
+      if (typeof speechSynthesis === 'undefined') return;
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        const zh = isCJK(text);
+        u.lang = zh ? 'zh-CN' : 'en-US';
+        const voice = pickBestHumanVoice(zh);
+        if (voice) u.voice = voice;
+        u.rate = 0.92;
+        u.pitch = 1.0;
+        u.volume = 1.0;
+        speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    function playAudioUrl(url) {
+      return new Promise((resolve, reject) => {
+        try {
+          if (dictState.activeAudio) {
+            try { dictState.activeAudio.pause(); } catch (e) {}
+          }
+          const audio = new Audio(url);
+          dictState.activeAudio = audio;
+          audio.onended = () => resolve(true);
+          audio.onerror = () => reject(new Error('audio error'));
+          const p = audio.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => resolve(true)).catch(reject);
+          } else {
+            resolve(true);
+          }
+        } catch (e) {
+          reject(e);
+        }
+      });
+    }
+
+    async function speakText(text) {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      if (typeof speechSynthesis !== 'undefined') {
+        try { speechSynthesis.cancel(); } catch (e) {}
+      }
+      // 1. Prefer real studio human recording from Dictionary API
       if (dictState.audioUrl) {
         try {
-          const audio = new Audio(dictState.audioUrl);
-          audio.play().catch(() => {});
+          await playAudioUrl(dictState.audioUrl);
           return;
         } catch (e) {}
       }
-      if (typeof speechSynthesis !== 'undefined') {
+      // 2. For English words/short phrases, use Youdao real human US pronunciation audio (no CORS needed for <audio>)
+      if (!isCJK(clean) && clean.length <= 60) {
         try {
-          speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(text);
-          u.lang = isCJK(text) ? 'zh-CN' : 'en-US';
-          u.rate = 0.95;
-          speechSynthesis.speak(u);
+          const ydUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&type=2`;
+          await playAudioUrl(ydUrl);
+          return;
         } catch (e) {}
       }
+      // 3. Fallback to strictly filtered natural human TTS (blacklists all creepy macOS novelty voices)
+      speakWithSafeTTS(clean);
     }
 
     async function lookupDictionaryAndAllusion(rawTerm) {
@@ -7683,19 +7871,20 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       const manualInput = document.getElementById('dictManualInput');
       if (manualInput) manualInput.value = term;
       dictPhonetic.textContent = '';
-      dictBody.innerHTML = '<div class="dict-loading">正在查询释义、例句与典故背景…</div>';
+      dictBody.innerHTML = '<div class="dict-loading">正在查询双语释义、音标、例句与典故背景…</div>';
 
       const termIsCJK = isCJK(term);
       const encoded = encodeURIComponent(term);
+      const collinsSlug = encodeURIComponent(term.toLowerCase().replace(/\s+/g, '-'));
       const links = termIsCJK
         ? [
             { name: '百度汉语', url: `https://hanyu.baidu.com/s?wd=${encoded}` },
-            { name: '维基百科', url: `https://zh.wikipedia.org/wiki/${encoded}` },
-            { name: '维基词典', url: `https://zh.wiktionary.org/wiki/${encoded}` }
+            { name: '柯林斯双语', url: `https://www.collinsdictionary.com/dictionary/chinese-english/${encoded}` },
+            { name: '维基百科', url: `https://zh.wikipedia.org/wiki/${encoded}` }
           ]
         : [
             { name: 'Cambridge', url: `https://dictionary.cambridge.org/dictionary/english-chinese-simplified/${encodeURIComponent(term.toLowerCase())}` },
-            { name: '欧路词典', url: `https://dict.eudic.net/dicts/en/${encoded}` },
+            { name: '柯林斯双语', url: `https://www.collinsdictionary.com/dictionary/english-chinese/${collinsSlug}` },
             { name: 'Wikipedia', url: `https://en.wikipedia.org/wiki/${encoded}` }
           ];
       dictExtLinks.innerHTML = links.map(l => `<a href="${l.url}" target="_blank" rel="noopener noreferrer">${l.name} ↗</a>`).join('');
@@ -7704,11 +7893,14 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
       const cleanWord = term.replace(/^[^A-Za-z\u4e00-\u9fff]+|[^A-Za-z\u4e00-\u9fff]+$/g, '');
       const isSingleEnWord = !termIsCJK && /^[A-Za-z'-]{2,40}$/.test(cleanWord);
-      const langPair = termIsCJK ? 'zh-CN|en' : 'en|zh-CN';
+      const wiktEnTitles = cleanWord.toLowerCase() === cleanWord
+        ? cleanWord
+        : `${cleanWord}|${cleanWord.toLowerCase()}`;
 
-      const [transData, dictData, wikiZh, wikiEn, wiktZh] = await Promise.all([
-        fetchJsonWithTimeout(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(term.slice(0, 260))}&langpair=${langPair}`),
+      const [translatedCore, dictData, wiktEnData, wikiZh, wikiEn, wiktZh] = await Promise.all([
+        translateTextBilingual(term.slice(0, 260), termIsCJK ? 'zh-CN' : 'en', termIsCJK ? 'en' : 'zh-CN'),
         isSingleEnWord ? fetchJsonWithTimeout(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(cleanWord.toLowerCase())}`) : Promise.resolve(null),
+        isSingleEnWord ? fetchJsonWithTimeout(`https://en.wiktionary.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&format=json&origin=*&titles=${encodeURIComponent(wiktEnTitles)}`) : Promise.resolve(null),
         fetchJsonWithTimeout(`https://zh.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanWord || term)}`),
         !termIsCJK ? fetchJsonWithTimeout(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanWord || term)}`) : Promise.resolve(null),
         termIsCJK ? fetchJsonWithTimeout(`https://zh.wiktionary.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&origin=*&format=json&titles=${encodeURIComponent(cleanWord || term)}`) : Promise.resolve(null)
@@ -7717,56 +7909,121 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       // Ignore stale response if user looked up another word
       if (dictState.term !== term) return;
 
+      // Resolve IPA phonetic from multiple sources (Free Dictionary -> Wiktionary -> Wikipedia inline IPA)
+      let resolvedPhonetic = '';
+      if (Array.isArray(dictData)) {
+        for (const ent of dictData) {
+          if (!resolvedPhonetic && ent.phonetic) resolvedPhonetic = ent.phonetic;
+          if (Array.isArray(ent.phonetics)) {
+            for (const ph of ent.phonetics) {
+              if (!resolvedPhonetic && ph && ph.text) resolvedPhonetic = ph.text;
+              if (!dictState.audioUrl && ph && ph.audio) {
+                dictState.audioUrl = ph.audio.startsWith('//') ? 'https:' + ph.audio : ph.audio;
+              }
+            }
+          }
+        }
+      }
+      if (!resolvedPhonetic && wiktEnData) {
+        resolvedPhonetic = extractIpaFromWiktionary(wiktEnData);
+      }
+      if (!resolvedPhonetic && wikiEn && wikiEn.extract) {
+        const ipaInWiki = wikiEn.extract.match(/(\/[^\/\s]{2,28}\/)/);
+        if (ipaInWiki && /[ˈˌɑæɛɪɔʊʌəɹθðʃʒŋː]/.test(ipaInWiki[1])) {
+          resolvedPhonetic = ipaInWiki[1];
+        }
+      }
+      if (resolvedPhonetic) {
+        dictPhonetic.textContent = resolvedPhonetic;
+      }
+
       const sections = [];
       const noteBits = [];
 
-      // 1. Translation / Core Meaning
-      const translatedText = transData && transData.responseData && transData.responseData.translatedText
-        ? String(transData.responseData.translatedText).trim()
-        : '';
-      if (translatedText && translatedText.toLowerCase() !== term.toLowerCase()) {
+      // 1. Core Bilingual Translation
+      if (translatedCore && translatedCore.toLowerCase() !== term.toLowerCase()) {
         sections.push(`
           <div class="dict-section">
             <div class="dict-section-label"><span>${termIsCJK ? '英文对照' : '中文释义 / 短语翻译'}</span></div>
-            <div class="dict-trans-text">${escapeHtml(translatedText)}</div>
+            <div class="dict-trans-text">${escapeHtml(translatedCore)}</div>
           </div>
         `);
-        noteBits.push(translatedText);
+        noteBits.push(translatedCore);
       }
 
-      // 2. English Dictionary Entry (Phonetic, Audio, Meanings, Examples, Synonyms)
+      // 2. Bilingual Dictionary Definitions & Examples (双语词典与例句)
+      const defItems = [];
+      const synList = [];
       if (Array.isArray(dictData) && dictData[0]) {
         const entry = dictData[0];
-        const phObj = (entry.phonetics || []).find(p => p.text) || {};
-        const audioObj = (entry.phonetics || []).find(p => p.audio) || {};
-        if (entry.phonetic || phObj.text) {
-          dictPhonetic.textContent = entry.phonetic || phObj.text;
-        }
-        if (audioObj.audio) {
-          dictState.audioUrl = audioObj.audio.startsWith('//') ? 'https:' + audioObj.audio : audioObj.audio;
-        }
-
-        const meaningHtml = [];
         (entry.meanings || []).slice(0, 3).forEach(m => {
           const defs = (m.definitions || []).slice(0, 2);
           defs.forEach((d, di) => {
-            const posBadge = di === 0 ? `<span class="dict-pos-tag">${escapeHtml(m.partOfSpeech || '')}</span>` : '';
-            const exHtml = d.example ? `<div class="dict-example">“${escapeHtml(d.example)}”</div>` : '';
-            meaningHtml.push(`<div class="dict-def-item">${posBadge}${escapeHtml(d.definition || '')}${exHtml}</div>`);
-            if (noteBits.length < 3 && d.definition) noteBits.push(`[${m.partOfSpeech}] ${d.definition}`);
+            if (d.definition) {
+              defItems.push({
+                pos: di === 0 ? (m.partOfSpeech || '') : '',
+                posRaw: m.partOfSpeech || '',
+                defEn: d.definition,
+                exEn: d.example || ''
+              });
+            }
           });
           if (m.synonyms && m.synonyms.length > 0) {
-            meaningHtml.push(`<div style="font-size:12px; color:var(--text-muted); margin-top:4px;">近义词：${escapeHtml(m.synonyms.slice(0, 5).join(', '))}</div>`);
+            m.synonyms.slice(0, 5).forEach(s => {
+              if (!synList.includes(s)) synList.push(s);
+            });
           }
         });
-        if (meaningHtml.length > 0) {
-          sections.push(`
-            <div class="dict-section">
-              <div class="dict-section-label"><span>英英词典与例句</span></div>
-              ${meaningHtml.join('')}
-            </div>
-          `);
+      }
+
+      // Prepare batch bilingual translations for definitions/examples + Wikipedia cultural background
+      const hasValidWikiZh = Boolean(wikiZh && wikiZh.extract && wikiZh.type !== 'disambiguation');
+      const hasValidWikiEn = Boolean(wikiEn && wikiEn.extract && wikiEn.type !== 'disambiguation');
+
+      const linesToTranslate = [];
+      defItems.forEach(item => {
+        linesToTranslate.push(item.defEn);
+        if (item.exEn) linesToTranslate.push(item.exEn);
+      });
+
+      const [batchDefZh, wikiZhFromEn, wikiEnFromZh] = await Promise.all([
+        linesToTranslate.length > 0
+          ? translateTextBilingual(linesToTranslate.join('\n'), 'en', 'zh-CN')
+          : Promise.resolve(''),
+        (!hasValidWikiZh && hasValidWikiEn)
+          ? translateTextBilingual(wikiEn.extract.trim().slice(0, 900), 'en', 'zh-CN')
+          : Promise.resolve(''),
+        (hasValidWikiZh && !hasValidWikiEn && termIsCJK)
+          ? translateTextBilingual(wikiZh.extract.trim().slice(0, 600), 'zh-CN', 'en')
+          : Promise.resolve('')
+      ]);
+
+      if (dictState.term !== term) return;
+
+      if (defItems.length > 0) {
+        const zhLines = batchDefZh ? batchDefZh.split(/\n+/).map(s => s.trim()).filter(Boolean) : [];
+        let zhCursor = 0;
+        const meaningHtml = [];
+        defItems.forEach(item => {
+          const defZh = zhLines[zhCursor++] || '';
+          const exZh = item.exEn ? (zhLines[zhCursor++] || '') : '';
+          const posBadge = item.pos ? `<span class="dict-pos-tag">${escapeHtml(item.pos)}</span>` : '';
+          const defZhHtml = defZh ? `<div class="dict-def-zh">${escapeHtml(defZh)}</div>` : '';
+          const exHtml = item.exEn
+            ? `<div class="dict-example">“${escapeHtml(item.exEn)}”</div>${exZh ? `<div class="dict-example-zh">${escapeHtml(exZh)}</div>` : ''}`
+            : '';
+          meaningHtml.push(`<div class="dict-def-item">${posBadge}<span class="dict-def-en">${escapeHtml(item.defEn)}</span>${defZhHtml}${exHtml}</div>`);
+          if (noteBits.length < 3) noteBits.push(`[${item.posRaw}] ${defZh || item.defEn}`);
+        });
+        if (synList.length > 0) {
+          meaningHtml.push(`<div style="font-size:12px; color:var(--text-muted); margin-top:4px;">近义词：${escapeHtml(synList.slice(0, 6).join(', '))}</div>`);
         }
+        sections.push(`
+          <div class="dict-section">
+            <div class="dict-section-label"><span>双语词典与例句</span></div>
+            ${meaningHtml.join('')}
+          </div>
+        `);
       }
 
       // 3. Chinese Wiktionary Extract (成语/字词释义与出处)
@@ -7785,31 +8042,34 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         }
       }
 
-      // 4. Wikipedia Cultural Reference / Allusion Background (典故、人名、地名、文化梗)
-      const wikiBest = (wikiZh && wikiZh.extract && wikiZh.type !== 'disambiguation')
-        ? { data: wikiZh, label: '典故与百科背景（中文维基）' }
-        : ((wikiEn && wikiEn.extract && wikiEn.type !== 'disambiguation')
-            ? { data: wikiEn, label: '典故与文化背景（Wikipedia）' }
-            : (wikiZh && wikiZh.extract ? { data: wikiZh, label: '相关词条与典故' } : null));
+      // 4. Bilingual Cultural Reference & Allusion Background (典故与文化背景 · 双语)
+      const zhSummary = hasValidWikiZh ? wikiZh.extract.trim() : (wikiZhFromEn || '');
+      const enSummary = hasValidWikiEn ? wikiEn.extract.trim() : (wikiEnFromZh || '');
+      const wikiLinkData = hasValidWikiZh ? wikiZh : (hasValidWikiEn ? wikiEn : null);
 
-      if (wikiBest && wikiBest.data.extract) {
-        const wExtract = wikiBest.data.extract.trim();
-        const wUrl = wikiBest.data.content_urls && wikiBest.data.content_urls.desktop ? wikiBest.data.content_urls.desktop.page : '';
-        const wMore = wUrl ? `<a href="${wUrl}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px; color:var(--accent); text-decoration:none;">查看完整词条 ↗</a>` : '';
+      if (zhSummary || enSummary) {
+        const wUrl = wikiLinkData && wikiLinkData.content_urls && wikiLinkData.content_urls.desktop
+          ? wikiLinkData.content_urls.desktop.page
+          : '';
+        const wMore = wUrl
+          ? `<a href="${wUrl}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px; color:var(--accent); text-decoration:none;">查看完整词条 ↗</a>`
+          : '';
+        const zhBlock = zhSummary ? `<div class="dict-wiki-bi-zh">${escapeHtml(zhSummary)}</div>` : '';
+        const enBlock = enSummary ? `<div class="dict-wiki-bi-en">${escapeHtml(enSummary)}</div>` : '';
         sections.push(`
           <div class="dict-section">
-            <div class="dict-section-label"><span>${wikiBest.label}</span>${wMore}</div>
-            <div class="dict-wiki-text">${escapeHtml(wExtract)}</div>
+            <div class="dict-section-label"><span>典故与文化背景（双语）</span>${wMore}</div>
+            ${zhBlock}${enBlock}
           </div>
         `);
-        if (noteBits.length < 2) noteBits.push(wExtract.slice(0, 140));
+        if (noteBits.length < 2) noteBits.push((zhSummary || enSummary).slice(0, 140));
       }
 
       if (sections.length === 0) {
         sections.push(`
           <div class="dict-section">
             <div class="dict-section-label"><span>提示</span></div>
-            <div class="dict-def-item">暂未从在线词典/百科直接匹配到「${escapeHtml(term)}」，你可以点击下方外部权威词典一键查看完整释义与典故。</div>
+            <div class="dict-def-item">暂未从在线词典/百科直接匹配到「${escapeHtml(term)}」，你可以点击下方「柯林斯双语」或「Cambridge」一键查看完整释义与典故。</div>
           </div>
         `);
       }
@@ -8039,6 +8299,55 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       } catch (e) {}
       renderReader();
     })();
+  
+    // --- Strict Background Scroll Lock for Bookshelf & All Modals ---
+    (function initModalScrollIsolation() {
+      let isLocked = false;
+      let savedScrollY = 0;
+      let savedBookId = null;
+      let savedWindowStartP = 0;
+      let savedPdfPage = 1;
+
+      function updateBodyScrollLock() {
+        const anyOpen = Boolean(document.querySelector('.modal-backdrop.open'));
+        if (anyOpen && !isLocked) {
+          isLocked = true;
+          savedScrollY = window.scrollY || window.pageYOffset || 0;
+          savedBookId = state.currentBookId;
+          savedWindowStartP = state.windowStartP;
+          savedPdfPage = state.pdfCurrentPage;
+          document.documentElement.classList.add('modal-scroll-locked');
+          document.body.classList.add('modal-scroll-locked');
+          document.body.style.top = `-${savedScrollY}px`;
+        } else if (!anyOpen && isLocked) {
+          isLocked = false;
+          const bookChanged = state.currentBookId !== savedBookId;
+          const windowJumped = state.windowStartP !== savedWindowStartP;
+          const pdfJumped = state.viewMode === 'pdf' && state.pdfCurrentPage !== savedPdfPage;
+          document.documentElement.classList.remove('modal-scroll-locked');
+          document.body.classList.remove('modal-scroll-locked');
+          document.body.style.top = '';
+          if (!bookChanged && !windowJumped && !pdfJumped) {
+            ignoreManualScrollUntil = Date.now() + 300;
+            window.scrollTo(0, savedScrollY);
+          }
+        }
+      }
+
+      const modalBackdrops = document.querySelectorAll('.modal-backdrop');
+      const obs = new MutationObserver(updateBodyScrollLock);
+      modalBackdrops.forEach(bd => {
+        obs.observe(bd, { attributes: true, attributeFilter: ['class'] });
+        // Prevent iOS Safari touch-scrolling the backdrop/header from moving the underlying page
+        bd.addEventListener('touchmove', e => {
+          const scrollable = e.target.closest('.book-list, .toc-list, .bookmark-list, .notes-list, .search-results, .dict-body, textarea, input[type="range"]');
+          if (!scrollable) {
+            e.preventDefault();
+          }
+        }, { passive: false });
+      });
+    })();
+
   </script>
 </body>
 </html>
