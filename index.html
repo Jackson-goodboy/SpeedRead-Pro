@@ -3719,7 +3719,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }, 2000);
     }
 
-    async function loadBook(book) {
+    async function loadBook(book, { touch = false } = {}) {
       pause();
       let text = await dbGetBookText(book.id);
 
@@ -3749,7 +3749,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
       if (!text) {
         alert(`《${book.title}》的全文尚未缓存在当前设备。请先连接「☁️ 云同步」拉取该书，或在当前设备重新导入。`);
-        return;
+        return false;
       }
 
       state.currentBookId = book.id;
@@ -3814,7 +3814,14 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         exitPdfViewMode(false);
         renderWindow(targetP, targetChunkInP, true);
       }
+      if (touch) {
+        book.updatedAt = Date.now();
+        state.books.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        await dbSaveBookMeta(book);
+        scheduleCloudPush();
+      }
       await kvStore.setItem('last_book_id', book.id);
+      return true;
     }
 
     // --- Original Illustrated PDF Viewer Engine (Lazy High-DPI Canvas) ---
@@ -4157,6 +4164,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     function renderBookshelf() {
+      state.books.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
       els.bookCount.textContent = state.books.length;
       const pos = getGlobalPos();
       const curPct = pos ? pos.pct : 0;
@@ -4257,8 +4265,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
           card.addEventListener('click', async e => {
             if (e.target.closest('.shelf-cover-actions')) return;
-            await loadBook(book);
-            els.bookshelfModal.classList.remove('open');
+            const loaded = await loadBook(book, { touch: true });
+            if (loaded) {
+              renderBookshelf();
+              els.bookshelfModal.classList.remove('open');
+            }
           });
           card.querySelector('.btn-set-cover').addEventListener('click', e => {
             e.stopPropagation();
@@ -4302,8 +4313,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           `;
           div.querySelector('.btn-set-cover').addEventListener('click', () => triggerCustomCoverUpload(book.id));
           div.querySelector('.btn-open-book').addEventListener('click', async () => {
-            await loadBook(book);
-            els.bookshelfModal.classList.remove('open');
+            const loaded = await loadBook(book, { touch: true });
+            if (loaded) {
+              renderBookshelf();
+              els.bookshelfModal.classList.remove('open');
+            }
           });
           div.querySelector('.btn-del-book').addEventListener('click', async () => {
             await dbDeleteBook(book.id);
