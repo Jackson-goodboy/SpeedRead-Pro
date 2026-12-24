@@ -598,6 +598,37 @@
       border-top: 1px dashed color-mix(in srgb, var(--border) 75%, transparent);
     }
 
+  
+    /* Floating Cloud Media Sync Toast */
+    .cloud-media-toast {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 95;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--surface) 94%, transparent);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cloud-media-toast.visible {
+      display: inline-flex;
+      transform: translateX(-50%) translateY(0);
+    }
+
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -2740,6 +2771,8 @@
     <span id="rhythmLabel">抑默读节拍 1</span>
   </div>
 
+  <div class="cloud-media-toast" id="cloudMediaToast"></div>
+
   <main class="workspace">
     <aside class="sidebar">
       <div class="mobile-drawer-header">
@@ -3719,7 +3752,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }, 2000);
     }
 
-    async function loadBook(book, { touch = false } = {}) {
+    async function loadBook(book) {
       pause();
       let text = await dbGetBookText(book.id);
 
@@ -3749,7 +3782,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
       if (!text) {
         alert(`《${book.title}》的全文尚未缓存在当前设备。请先连接「☁️ 云同步」拉取该书，或在当前设备重新导入。`);
-        return false;
+        return;
       }
 
       state.currentBookId = book.id;
@@ -3765,13 +3798,31 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       if (book.wpm) {
         state.wpm = book.wpm;
       }
-      // Load inline EPUB illustrations (if any) & check if original PDF binary is cached locally
+      // Load inline EPUB illustrations (if any) — auto-download from GitHub Gist if missing on this device
       state.currentBookImages = (await imgStore.getItem(book.id)) || {};
+      if (Object.keys(state.currentBookImages).length === 0 && ghState.token && Array.isArray(book.ghImagesGistIds) && book.ghImagesGistIds.length > 0) {
+        const downloadedImgs = await ghDownloadBookImages(book, msg => showCloudMediaToast(msg));
+        if (downloadedImgs && Object.keys(downloadedImgs).length > 0) {
+          state.currentBookImages = downloadedImgs;
+          await imgStore.setItem(book.id, downloadedImgs);
+        }
+        hideCloudMediaToast();
+      }
+
+      // Load original PDF binary — auto-download from GitHub Gist if missing on this device
       let localPdfBlob = null;
       try {
         localPdfBlob = await pdfStore.getItem(book.id);
       } catch (e) {
         localPdfBlob = null;
+      }
+      if (!localPdfBlob && ghState.token && Array.isArray(book.ghPdfGistIds) && book.ghPdfGistIds.length > 0) {
+        const downloadedPdf = await ghDownloadBookPdf(book, msg => showCloudMediaToast(msg));
+        if (downloadedPdf) {
+          localPdfBlob = downloadedPdf;
+          try { await pdfStore.setItem(book.id, downloadedPdf); } catch (e) {}
+        }
+        hideCloudMediaToast();
       }
       const hasLocalPdf = Boolean(localPdfBlob);
       const isSyncedPdfMissingLocal = !hasLocalPdf && Boolean(book.hasPdfBinary || book.isImageOnlyPdf);
@@ -3795,7 +3846,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           const totalP = book.pdfNumPages ? `（共 ${book.pdfNumPages} 页）` : '';
           const syncP = book.pdfPage ? `当前云同步页码：第 ${book.pdfPage} 页。` : '';
           if (titleEl) titleEl.textContent = `🖼 本书为原版图文 PDF${totalP}`;
-          if (descEl) descEl.textContent = `原 PDF 文件仅保存在最初导入它的设备（GitHub Gist 不传输大体积 PDF 原文件）。${syncP}点击下方按钮从本机「文件」App 选中同一份 PDF，即可在当前设备直接高清看图。`;
+          if (descEl) descEl.textContent = book.pdfTooLargeForCloud
+            ? `原 PDF 超过 60MB 云同步上限，未自动上传。${syncP}点击下方按钮从本机「文件」App 选中同一份 PDF，即可直接高清看图。`
+            : `原 PDF 尚未从上传设备同步到云端。${syncP}请先在上传电脑端点击一次「☁️ 云端同步 → 上传到云端」（或直接从本机「文件」App 选中同一份 PDF）。`;
           missingBanner.classList.add('active');
         } else {
           missingBanner.classList.remove('active');
@@ -3814,14 +3867,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         exitPdfViewMode(false);
         renderWindow(targetP, targetChunkInP, true);
       }
-      if (touch) {
-        book.updatedAt = Date.now();
-        state.books.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-        await dbSaveBookMeta(book);
-        scheduleCloudPush();
-      }
       await kvStore.setItem('last_book_id', book.id);
-      return true;
     }
 
     // --- Original Illustrated PDF Viewer Engine (Lazy High-DPI Canvas) ---
@@ -4164,7 +4210,6 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     function renderBookshelf() {
-      state.books.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
       els.bookCount.textContent = state.books.length;
       const pos = getGlobalPos();
       const curPct = pos ? pos.pct : 0;
@@ -4265,11 +4310,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
           card.addEventListener('click', async e => {
             if (e.target.closest('.shelf-cover-actions')) return;
-            const loaded = await loadBook(book, { touch: true });
-            if (loaded) {
-              renderBookshelf();
-              els.bookshelfModal.classList.remove('open');
-            }
+            await loadBook(book);
+            els.bookshelfModal.classList.remove('open');
           });
           card.querySelector('.btn-set-cover').addEventListener('click', e => {
             e.stopPropagation();
@@ -4313,11 +4355,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           `;
           div.querySelector('.btn-set-cover').addEventListener('click', () => triggerCustomCoverUpload(book.id));
           div.querySelector('.btn-open-book').addEventListener('click', async () => {
-            const loaded = await loadBook(book, { touch: true });
-            if (loaded) {
-              renderBookshelf();
-              els.bookshelfModal.classList.remove('open');
-            }
+            await loadBook(book);
+            els.bookshelfModal.classList.remove('open');
           });
           div.querySelector('.btn-del-book').addEventListener('click', async () => {
             await dbDeleteBook(book.id);
@@ -6262,6 +6301,190 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }
     }
 
+    function showCloudMediaToast(msg) {
+      const el = document.getElementById('cloudMediaToast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('visible');
+    }
+    function hideCloudMediaToast() {
+      const el = document.getElementById('cloudMediaToast');
+      if (el) el.classList.remove('visible');
+    }
+
+    function arrayBufferToBase64(buf) {
+      const bytes = new Uint8Array(buf);
+      const chunkSize = 0x8000;
+      const parts = [];
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
+      }
+      return btoa(parts.join(''));
+    }
+
+    function base64ToUint8Array(b64) {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        out[i] = bin.charCodeAt(i);
+      }
+      return out;
+    }
+
+    async function ghReadGistFirstFileText(gistId) {
+      if (!gistId || !ghState.token) return null;
+      const res = await fetch(`https://api.github.com/gists/${gistId}`, { headers: ghHeaders(), cache: 'no-store' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const file = data.files && Object.values(data.files)[0];
+      if (!file) return null;
+      if (file.truncated && file.raw_url) {
+        const rawRes = await fetch(file.raw_url);
+        if (!rawRes.ok) return null;
+        return await rawRes.text();
+      }
+      return file.content || null;
+    }
+
+    // Upload EPUB inline illustrations to dedicated Secret Gist(s) (chunked <= 3.5MB JSON per gist)
+    async function ghUploadBookImagesIfNeeded(bookMeta, onStatus) {
+      if (Array.isArray(bookMeta.ghImagesGistIds) && bookMeta.ghImagesGistIds.length > 0) return;
+      const imgs = await imgStore.getItem(bookMeta.id);
+      if (!imgs || typeof imgs !== 'object') return;
+      const entries = Object.entries(imgs);
+      if (entries.length === 0) return;
+
+      const MAX_JSON_BYTES = 3500000;
+      const batches = [];
+      let curBatch = {};
+      let curSize = 2;
+      for (const [k, v] of entries) {
+        const itemSize = k.length + (v ? v.length : 0) + 8;
+        if (curSize + itemSize > MAX_JSON_BYTES && Object.keys(curBatch).length > 0) {
+          batches.push(curBatch);
+          curBatch = {};
+          curSize = 2;
+        }
+        curBatch[k] = v;
+        curSize += itemSize;
+      }
+      if (Object.keys(curBatch).length > 0) batches.push(curBatch);
+
+      const gistIds = [];
+      for (let i = 0; i < batches.length; i++) {
+        if (onStatus) onStatus(`正在上传《${bookMeta.title}》插图 (${i + 1}/${batches.length})...`);
+        const res = await fetch('https://api.github.com/gists', {
+          method: 'POST',
+          headers: ghHeaders(),
+          body: JSON.stringify({
+            description: `SpeedReadPro_Images_${bookMeta.id}_${i + 1}of${batches.length}`,
+            public: false,
+            files: { [`images_${i + 1}.json`]: { content: JSON.stringify(batches[i]) } }
+          })
+        });
+        if (!res.ok) throw new Error(`上传《${bookMeta.title}》插图失败 (${res.status})`);
+        const saved = await res.json();
+        gistIds.push(saved.id);
+        await new Promise(r => setTimeout(r, 350));
+      }
+      bookMeta.ghImagesGistIds = gistIds;
+      bookMeta.hasEpubImages = true;
+      await dbSaveBookMeta(bookMeta);
+    }
+
+    async function ghDownloadBookImages(bookMeta, onStatus) {
+      if (!Array.isArray(bookMeta.ghImagesGistIds) || bookMeta.ghImagesGistIds.length === 0 || !ghState.token) return null;
+      const merged = {};
+      for (let i = 0; i < bookMeta.ghImagesGistIds.length; i++) {
+        if (onStatus) onStatus(`☁️ 正在从云端同步本书插图 (${i + 1}/${bookMeta.ghImagesGistIds.length})...`);
+        try {
+          const txt = await ghReadGistFirstFileText(bookMeta.ghImagesGistIds[i]);
+          if (txt) {
+            const parsed = JSON.parse(txt);
+            Object.assign(merged, parsed);
+          }
+        } catch (e) {}
+      }
+      return merged;
+    }
+
+    // Upload original illustrated PDF binary to chunked Secret Gists (3MB binary -> ~4MB base64 per chunk, up to 60MB)
+    async function ghUploadBookPdfIfNeeded(bookMeta, onStatus) {
+      if (Array.isArray(bookMeta.ghPdfGistIds) && bookMeta.ghPdfGistIds.length > 0) return;
+      if (bookMeta.pdfTooLargeForCloud) return;
+      let raw = null;
+      try { raw = await pdfStore.getItem(bookMeta.id); } catch (e) { return; }
+      if (!raw) return;
+
+      let buf;
+      if (raw instanceof ArrayBuffer) {
+        buf = raw;
+      } else if (ArrayBuffer.isView(raw)) {
+        buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+      } else if (typeof raw.arrayBuffer === 'function') {
+        buf = await raw.arrayBuffer();
+      } else {
+        return;
+      }
+
+      const MAX_PDF_BYTES = 60 * 1024 * 1024; // 60 MB
+      if (buf.byteLength > MAX_PDF_BYTES) {
+        bookMeta.pdfTooLargeForCloud = true;
+        await dbSaveBookMeta(bookMeta);
+        return;
+      }
+
+      const CHUNK_BYTES = 3 * 1024 * 1024; // 3 MB raw -> ~4 MB base64
+      const totalChunks = Math.max(1, Math.ceil(buf.byteLength / CHUNK_BYTES));
+      const gistIds = [];
+      for (let i = 0; i < totalChunks; i++) {
+        if (onStatus) onStatus(`正在上传《${bookMeta.title}》原版 PDF 图画 (${i + 1}/${totalChunks})...`);
+        const slice = buf.slice(i * CHUNK_BYTES, Math.min(buf.byteLength, (i + 1) * CHUNK_BYTES));
+        const b64 = arrayBufferToBase64(slice);
+        const res = await fetch('https://api.github.com/gists', {
+          method: 'POST',
+          headers: ghHeaders(),
+          body: JSON.stringify({
+            description: `SpeedReadPro_PDF_${bookMeta.id}_${i + 1}of${totalChunks}`,
+            public: false,
+            files: { [`pdf_part_${i + 1}.b64`]: { content: b64 } }
+          })
+        });
+        if (!res.ok) throw new Error(`上传《${bookMeta.title}》PDF 分片 ${i + 1} 失败 (${res.status})`);
+        const saved = await res.json();
+        gistIds.push(saved.id);
+        await new Promise(r => setTimeout(r, 380));
+      }
+      bookMeta.ghPdfGistIds = gistIds;
+      bookMeta.hasPdfBinary = true;
+      await dbSaveBookMeta(bookMeta);
+    }
+
+    async function ghDownloadBookPdf(bookMeta, onStatus) {
+      if (!Array.isArray(bookMeta.ghPdfGistIds) || bookMeta.ghPdfGistIds.length === 0 || !ghState.token) return null;
+      try {
+        const parts = [];
+        let totalLen = 0;
+        for (let i = 0; i < bookMeta.ghPdfGistIds.length; i++) {
+          if (onStatus) onStatus(`☁️ 正在从云端同步原版图文 PDF (${i + 1}/${bookMeta.ghPdfGistIds.length})...`);
+          const b64 = await ghReadGistFirstFileText(bookMeta.ghPdfGistIds[i]);
+          if (!b64) return null;
+          const bytes = base64ToUint8Array(b64.trim());
+          parts.push(bytes);
+          totalLen += bytes.byteLength;
+        }
+        const merged = new Uint8Array(totalLen);
+        let offset = 0;
+        for (const p of parts) {
+          merged.set(p, offset);
+          offset += p.byteLength;
+        }
+        return merged.buffer;
+      } catch (e) {
+        return null;
+      }
+    }
+
     async function ghPush(silent = false) {
       if (!ghState.token) {
         if (!silent) setGhSyncStatus('请先输入 GitHub Token', true);
@@ -6277,9 +6500,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           if (!book.ghTextGistId && book.hasLocalText !== false) {
             if (!silent) setGhSyncStatus(`正在上传第 ${i + 1}/${state.books.length} 本《${book.title}》正文...`);
             await ghUploadBookTextIfNeeded(book);
-            // Small delay to avoid GitHub Gist secondary rate limits when uploading many books
             await new Promise(r => setTimeout(r, 350));
           }
+          // Upload EPUB inline illustrations & illustrated PDF binaries so all devices can view images
+          await ghUploadBookImagesIfNeeded(book, msg => { if (!silent) setGhSyncStatus(msg); });
+          await ghUploadBookPdfIfNeeded(book, msg => { if (!silent) setGhSyncStatus(msg); });
         }
 
         const lightBooks = state.books.map(b => {
@@ -6363,9 +6588,20 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           cbMeta.hasLocalText = Boolean(existingLocalText);
           cbMeta.textLength = cbMeta.textLength || (local && local.textLength) || 0;
 
+          if (local) {
+            if (!cbMeta.ghImagesGistIds && local.ghImagesGistIds) cbMeta.ghImagesGistIds = local.ghImagesGistIds;
+            if (!cbMeta.ghPdfGistIds && local.ghPdfGistIds) cbMeta.ghPdfGistIds = local.ghPdfGistIds;
+            if (!cbMeta.hasEpubImages && local.hasEpubImages) cbMeta.hasEpubImages = local.hasEpubImages;
+            if (!cbMeta.hasPdfBinary && local.hasPdfBinary) cbMeta.hasPdfBinary = local.hasPdfBinary;
+          }
           if (forceCloud || !local || (cbMeta.updatedAt || 0) >= (local.updatedAt || 0)) {
             mergedMap.set(cbMeta.id, cbMeta);
             await dbSaveBookMeta(cbMeta);
+          } else if (local) {
+            let changed = false;
+            if (!local.ghImagesGistIds && cbMeta.ghImagesGistIds) { local.ghImagesGistIds = cbMeta.ghImagesGistIds; local.hasEpubImages = true; changed = true; }
+            if (!local.ghPdfGistIds && cbMeta.ghPdfGistIds) { local.ghPdfGistIds = cbMeta.ghPdfGistIds; local.hasPdfBinary = true; changed = true; }
+            if (changed) await dbSaveBookMeta(local);
           }
         }
 
