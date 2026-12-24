@@ -3298,7 +3298,7 @@
   <div class="modal-backdrop" id="bookshelfModal">
     <div class="modal">
       <div class="modal-header">
-        <h3>📚 我的书架</h3>
+        <h3>📚 我的书架 <span style="font-size:11px; font-weight:normal; color:var(--text-muted); margin-left:4px;">v2.1</span></h3>
         <div class="shelf-header-right">
           <div class="shelf-view-toggle" id="shelfViewToggle">
             <button data-shelfview="grid" class="active">📚 封面</button>
@@ -3752,7 +3752,28 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }, 2000);
     }
 
-    async function loadBook(book) {
+    function sortBooksByRecent() {
+      state.books.sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+    }
+
+    async function touchBookToTop(book) {
+      if (!book) return;
+      const maxExisting = state.books.reduce((m, b) => Math.max(m, Number(b.updatedAt) || 0), 0);
+      book.updatedAt = Math.max(Date.now(), maxExisting + 1);
+      const idx = state.books.findIndex(b => b.id === book.id);
+      if (idx > 0) {
+        state.books.splice(idx, 1);
+        state.books.unshift(book);
+      } else {
+        sortBooksByRecent();
+      }
+      try {
+        await dbSaveBookMeta(book);
+      } catch (e) {}
+      scheduleCloudPush();
+    }
+
+    async function loadBook(book, { touch = false } = {}) {
       pause();
       let text = await dbGetBookText(book.id);
 
@@ -3782,11 +3803,14 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
       if (!text) {
         alert(`《${book.title}》的全文尚未缓存在当前设备。请先连接「☁️ 云同步」拉取该书，或在当前设备重新导入。`);
-        return;
+        return false;
       }
 
       state.currentBookId = book.id;
       state.currentBookTitle = book.title;
+      if (touch) {
+        await touchBookToTop(book);
+      }
       state.rawText = text;
       state.bookmarks = Array.isArray(book.bookmarks) ? book.bookmarks : [];
       els.bookmarkCount.textContent = state.bookmarks.length;
@@ -3868,6 +3892,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         renderWindow(targetP, targetChunkInP, true);
       }
       await kvStore.setItem('last_book_id', book.id);
+      return true;
     }
 
     // --- Original Illustrated PDF Viewer Engine (Lazy High-DPI Canvas) ---
@@ -4210,6 +4235,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
 
     function renderBookshelf() {
+      sortBooksByRecent();
       els.bookCount.textContent = state.books.length;
       const pos = getGlobalPos();
       const curPct = pos ? pos.pct : 0;
@@ -4310,8 +4336,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
           card.addEventListener('click', async e => {
             if (e.target.closest('.shelf-cover-actions')) return;
-            await loadBook(book);
-            els.bookshelfModal.classList.remove('open');
+            const loaded = await loadBook(book, { touch: true });
+            if (loaded) {
+              renderBookshelf();
+              els.bookshelfModal.classList.remove('open');
+            }
           });
           card.querySelector('.btn-set-cover').addEventListener('click', e => {
             e.stopPropagation();
@@ -4355,8 +4384,11 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           `;
           div.querySelector('.btn-set-cover').addEventListener('click', () => triggerCustomCoverUpload(book.id));
           div.querySelector('.btn-open-book').addEventListener('click', async () => {
-            await loadBook(book);
-            els.bookshelfModal.classList.remove('open');
+            const loaded = await loadBook(book, { touch: true });
+            if (loaded) {
+              renderBookshelf();
+              els.bookshelfModal.classList.remove('open');
+            }
           });
           div.querySelector('.btn-del-book').addEventListener('click', async () => {
             await dbDeleteBook(book.id);
@@ -7136,6 +7168,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       await saveCurrentBookProgress();
       renderBookshelf();
       els.bookshelfModal.classList.add('open');
+      if (els.bookList) els.bookList.scrollTop = 0;
     });
     document.getElementById('btnCloseBookshelf').addEventListener('click', () => {
       els.bookshelfModal.classList.remove('open');
