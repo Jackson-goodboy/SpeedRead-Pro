@@ -2696,6 +2696,463 @@
       object-fit: contain;
     }
 
+
+    /* === AI Reading Companion (陪读) & ADHD Micro-Goal Styles === */
+    .tb-icon-btn.tb-ai-btn {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .goal-pill {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .goal-pill.active {
+      display: inline-flex;
+    }
+
+    /* Slide-over AI Companion Drawer */
+    .ai-drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.24);
+      backdrop-filter: blur(2px);
+      -webkit-backdrop-filter: blur(2px);
+      z-index: 84;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .ai-drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .ai-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(440px, 94vw);
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      box-shadow: -8px 0 32px rgba(0, 0, 0, 0.16);
+      z-index: 85;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(105%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      color: var(--text);
+    }
+    .ai-drawer.open {
+      transform: translateX(0);
+    }
+    .ai-drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .ai-drawer-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .ai-provider-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      max-width: 140px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ai-drawer-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ai-drawer-header-actions button {
+      padding: 5px 9px;
+      font-size: 12px;
+    }
+
+    /* Quick Micro-Goal Bar inside Drawer */
+    .ai-goal-bar {
+      display: none;
+      padding: 10px 14px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      gap: 8px;
+      flex-direction: column;
+    }
+    .ai-goal-bar.open {
+      display: flex;
+    }
+    .ai-goal-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ai-goal-chip {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .ai-goal-chip:hover,
+    .ai-goal-chip.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* Active Selected Quote Context Box */
+    .ai-quote-box {
+      display: none;
+      margin: 10px 14px 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border-left: 3px solid var(--accent);
+      font-size: 12.5px;
+      line-height: 1.55;
+      flex-shrink: 0;
+    }
+    .ai-quote-box.visible {
+      display: block;
+    }
+    .ai-quote-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .ai-quote-text {
+      max-height: 76px;
+      overflow-y: auto;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .ai-quote-clear {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 0 4px;
+      font-size: 12px;
+    }
+    .ai-quote-clear:hover { color: var(--text); }
+
+    /* One-Tap Lens Chips */
+    .ai-lens-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .ai-lens-btn {
+      padding: 5px 10px;
+      font-size: 12px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .ai-lens-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    /* Chat Messages Area */
+    .ai-messages {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scroll-behavior: smooth;
+    }
+    .ai-empty-state {
+      margin: auto 0;
+      padding: 18px 14px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px dashed var(--border);
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--text-muted);
+    }
+    .ai-empty-state strong { color: var(--text); }
+    .ai-msg {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 94%;
+    }
+    .ai-msg.user { align-self: flex-end; }
+    .ai-msg.assistant {
+      align-self: flex-start;
+      width: 100%;
+    }
+    .ai-msg-bubble {
+      padding: 10px 13px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      line-height: 1.68;
+      word-break: break-word;
+    }
+    .ai-msg.user .ai-msg-bubble {
+      background: var(--accent);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .ai-msg.assistant .ai-msg-bubble {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-bottom-left-radius: 4px;
+    }
+    .ai-msg.assistant.error .ai-msg-bubble {
+      border-color: #ef4444;
+      background: rgba(239, 68, 68, 0.08);
+    }
+    .ai-msg-bubble p { margin: 0 0 8px; }
+    .ai-msg-bubble p:last-child { margin-bottom: 0; }
+    .ai-msg-bubble ul, .ai-msg-bubble ol {
+      margin: 4px 0 8px;
+      padding-left: 18px;
+    }
+    .ai-msg-bubble li { margin-bottom: 4px; }
+    .ai-msg-bubble code {
+      background: rgba(128, 128, 128, 0.16);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 12.5px;
+    }
+    .ai-msg-bubble blockquote {
+      margin: 6px 0;
+      padding: 4px 10px;
+      border-left: 3px solid var(--accent);
+      color: var(--text-muted);
+      font-size: 12.5px;
+    }
+    .ai-msg-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-left: 2px;
+    }
+    .ai-msg-actions button {
+      padding: 3px 8px;
+      font-size: 11.5px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .ai-msg-actions button:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .ai-typing {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-muted);
+      font-size: 12.5px;
+    }
+    .ai-dot-pulse {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: aiPulse 1.1s infinite ease-in-out;
+    }
+    @keyframes aiPulse {
+      0%, 100% { opacity: 0.3; transform: scale(0.85); }
+      50% { opacity: 1; transform: scale(1.15); }
+    }
+
+    /* Input Footer */
+    .ai-input-wrap {
+      padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+      flex-shrink: 0;
+    }
+    .ai-input-wrap textarea {
+      flex: 1;
+      resize: none;
+      min-height: 38px;
+      max-height: 110px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13.5px;
+      line-height: 1.45;
+      outline: none;
+    }
+    .ai-input-wrap textarea:focus { border-color: var(--accent); }
+    .ai-send-btn {
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      flex-shrink: 0;
+      height: 38px;
+    }
+
+    /* AI Settings Modal */
+    #aiSettingsModal { z-index: 95; }
+    .ai-setting-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .ai-setting-group label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .ai-setting-group input[type="text"],
+    .ai-setting-group input[type="password"] {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13px;
+      box-sizing: border-box;
+    }
+    .ai-preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .ai-preset-chip {
+      padding: 3px 9px;
+      font-size: 11.5px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .ai-preset-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .ai-help-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.55;
+      background: var(--surface-2);
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .ai-help-hint a {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+    .ai-status-msg {
+      font-size: 12.5px;
+      min-height: 18px;
+      color: var(--text-muted);
+    }
+
+    /* Gentle Micro-Goal Celebration Banner */
+    .micro-goal-toast {
+      position: fixed;
+      bottom: 92px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--surface);
+      border: 1.5px solid var(--accent);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+      border-radius: 14px;
+      padding: 12px 16px;
+      z-index: 82;
+      max-width: min(460px, 92vw);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .micro-goal-toast.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+    .micro-goal-toast-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .micro-goal-toast-sub {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .micro-goal-toast-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .micro-goal-toast-actions button {
+      padding: 5px 11px;
+      font-size: 12px;
+    }
+
+    @media (max-width: 900px) {
+      .ai-drawer {
+        width: 100vw;
+        border-left: none;
+      }
+    }
   </style>
 </head>
 <body data-ui="apple" data-theme="paper" data-read-exp="normal">
@@ -2718,6 +3175,8 @@
     </div>
 
     <div class="topbar-right">
+      <button id="goalStatPill" class="goal-pill" title="点击调整或取消微目标">🎯 <strong id="statGoalText">0/5分</strong></button>
+      <button id="btnAiCompanion" class="tb-icon-btn tb-ai-btn" title="打开 AI 陪读抽屉">✨ <span class="tb-lbl">陪读</span></button>
       <button id="btnToc" class="tb-icon-btn" title="目录">☰ <span class="tb-lbl">目录</span></button>
       <button id="btnSearch" class="tb-icon-btn" title="全文搜索">🔍</button>
       <button id="btnMobileSettings" class="tb-icon-btn" title="排版与阅读设置"><span class="tb-aa">Aa</span></button>
@@ -2736,6 +3195,12 @@
     </button>
     <button id="btnDictOpen" class="more-menu-item" role="menuitem">
       <span class="more-menu-item-left"><span>📖</span><span>词典与典故查询</span></span>
+    </button>
+    <button id="btnAiRecap" class="more-menu-item" role="menuitem">
+      <span class="more-menu-item-left"><span>🧠</span><span>ADHD 断点拉回进度</span></span>
+    </button>
+    <button id="btnAiGoalMenu" class="more-menu-item" role="menuitem">
+      <span class="more-menu-item-left"><span>🎯</span><span>阅读微目标陪跑</span></span>
     </button>
     <div class="more-menu-sep"></div>
     <button id="btnBookmarks" class="more-menu-item" role="menuitem">
@@ -3071,6 +3536,7 @@
 
   <!-- Floating Dictionary, Copy & Note Selection Bar -->
   <div class="copy-toast" id="copySelectionBar">
+    <button id="aiSelectionBtn" style="color:var(--accent); font-weight:600;">✨ 陪读</button>
     <button id="dictSelectionBtn">📖 查词</button>
     <button id="copySelectionBtn">📋 复制</button>
     <button id="noteSelectionBtn">📝 记笔记</button>
@@ -3396,6 +3862,154 @@
         <div class="dict-ext-links" id="dictExtLinks"></div>
         <button id="btnDictSaveNote" class="primary">📝 连同释义存笔记</button>
       </div>
+    </div>
+  </div>
+
+  <!-- AI Companion Slide-Over Drawer -->
+  <div class="ai-drawer-backdrop" id="aiDrawerBackdrop"></div>
+  <aside class="ai-drawer" id="aiDrawer" aria-label="AI 陪读抽屉">
+    <div class="ai-drawer-header">
+      <div class="ai-drawer-title">
+        <span>✨ AI 陪读</span>
+        <span class="ai-provider-badge" id="aiProviderBadge">未配置 Key</span>
+      </div>
+      <div class="ai-drawer-header-actions">
+        <button id="btnAiToggleGoal" title="设置 ADHD 低负担阅读微目标">🎯 微目标</button>
+        <button id="btnAiClearChat" title="清空当前陪读对话">清空</button>
+        <button id="btnAiOpenSettings" title="配置免费 API Key 与模型">⚙ 接口</button>
+        <button id="btnAiCloseDrawer" title="关闭抽屉 (Esc)">✕</button>
+      </div>
+    </div>
+
+    <div class="ai-goal-bar" id="aiGoalBar">
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--text-muted);">
+        <span>选一个小目标，读完轻轻提醒你（绝不催促）：</span>
+        <button id="btnAiCancelGoal" style="padding:2px 7px; font-size:11px;">取消目标</button>
+      </div>
+      <div class="ai-goal-chips">
+        <button class="ai-goal-chip" data-goal-type="time" data-goal-val="5">读 5 分钟</button>
+        <button class="ai-goal-chip" data-goal-type="time" data-goal-val="10">读 10 分钟</button>
+        <button class="ai-goal-chip" data-goal-type="time" data-goal-val="15">读 15 分钟</button>
+        <button class="ai-goal-chip" data-goal-type="para" data-goal-val="10">读 10 段</button>
+        <button class="ai-goal-chip" data-goal-type="para" data-goal-val="20">读 20 段</button>
+      </div>
+    </div>
+
+    <div class="ai-quote-box" id="aiQuoteBox">
+      <div class="ai-quote-header">
+        <span>📌 当前划选摘录（已自动带上前后文）</span>
+        <button class="ai-quote-clear" id="btnAiClearQuote" title="移除摘录">✕</button>
+      </div>
+      <div class="ai-quote-text" id="aiQuoteText"></div>
+    </div>
+
+    <div class="ai-lens-bar" id="aiLensBar">
+      <button class="ai-lens-btn" data-lens="language">🔍 拆长难句/表达</button>
+      <button class="ai-lens-btn" data-lens="culture">🏛 文化与历史背景</button>
+      <button class="ai-lens-btn" data-lens="eli5">💡 大白话讲透</button>
+      <button class="ai-lens-btn" data-lens="recap">🧠 拉回前情</button>
+    </div>
+
+    <div class="ai-messages" id="aiMessages">
+      <div class="ai-empty-state" id="aiEmptyState">
+        <strong>阅读时随时叫我，平时安静不打扰。</strong><br/>
+        • 划选书里任意句子点「✨ 陪读」，一键拆长难句、讲文化典故或大白话解释。<br/>
+        • 走神或隔几天重开，点「🧠 拉回前情」3 句话无剧透接上。<br/>
+        • 每条解读都能一键「📝 存入笔记」，导出 Markdown 直接进得到大脑。<br/>
+        <div style="margin-top:8px;">
+          <button id="btnAiQuickSetup" class="primary" style="font-size:12px; padding:5px 11px;">⚙ 配置免费 API Key（1 分钟搞定）</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ai-input-wrap">
+      <textarea id="aiInput" rows="1" placeholder="问点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+      <button id="btnAiSend" class="primary ai-send-btn">发送</button>
+    </div>
+  </aside>
+
+  <!-- AI Settings Modal -->
+  <div class="modal-backdrop" id="aiSettingsModal">
+    <div class="modal" style="max-width:520px;">
+      <div class="modal-header">
+        <h2>✨ AI 陪读接口设置（本地直连）</h2>
+        <button id="btnCloseAiSettings">✕</button>
+      </div>
+      <div class="ai-settings-body" style="padding:14px 16px; overflow-y:auto; max-height:72vh;">
+        <div class="ai-setting-group">
+          <label>选择接口类型</label>
+          <div class="segmented" id="segAiProvider">
+            <button type="button" data-provider="gemini" class="active">Google Gemini（免费首选）</button>
+            <button type="button" data-provider="openai">OpenAI 兼容（OpenRouter / Groq / DeepSeek）</button>
+          </div>
+        </div>
+
+        <div id="aiGeminiFields">
+          <div class="ai-setting-group">
+            <label for="aiGeminiKeyInput">Gemini API Key</label>
+            <input type="password" id="aiGeminiKeyInput" placeholder="粘贴 AIza... 开头的免费 Key" autocomplete="off" />
+          </div>
+          <div class="ai-setting-group">
+            <label for="aiGeminiModelInput">模型名称</label>
+            <input type="text" id="aiGeminiModelInput" value="gemini-2.5-flash" />
+            <div class="ai-preset-row">
+              <button type="button" class="ai-preset-chip" data-gemini-model="gemini-2.5-flash">gemini-2.5-flash（推荐）</button>
+              <button type="button" class="ai-preset-chip" data-gemini-model="gemini-2.5-flash-lite">gemini-2.5-flash-lite（极快）</button>
+              <button type="button" class="ai-preset-chip" data-gemini-model="gemini-2.0-flash">gemini-2.0-flash</button>
+            </div>
+          </div>
+          <div class="ai-help-hint">
+            🆓 <strong>免费获取方式</strong>：打开 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> 登录 Google 账号 → 点击 <strong>Create API key</strong> → 粘贴到上面即可（无需绑卡，日常读书完全够用）。Key 仅保存在你本机浏览器里。
+          </div>
+        </div>
+
+        <div id="aiOpenAiFields" style="display:none;">
+          <div class="ai-setting-group">
+            <label>一键填入常见免费/平价服务预设</label>
+            <div class="ai-preset-row">
+              <button type="button" class="ai-preset-chip" data-oai-url="https://openrouter.ai/api/v1" data-oai-model="openrouter/free">OpenRouter 免费路由</button>
+              <button type="button" class="ai-preset-chip" data-oai-url="https://api.groq.com/openai/v1" data-oai-model="llama-3.3-70b-versatile">Groq 免费额度</button>
+              <button type="button" class="ai-preset-chip" data-oai-url="https://api.deepseek.com/v1" data-oai-model="deepseek-chat">DeepSeek</button>
+            </div>
+          </div>
+          <div class="ai-setting-group">
+            <label for="aiOpenAiUrlInput">API Base URL（含 /v1）</label>
+            <input type="text" id="aiOpenAiUrlInput" placeholder="https://openrouter.ai/api/v1" />
+          </div>
+          <div class="ai-setting-group">
+            <label for="aiOpenAiKeyInput">API Key</label>
+            <input type="password" id="aiOpenAiKeyInput" placeholder="sk-... 或 gsk_..." autocomplete="off" />
+          </div>
+          <div class="ai-setting-group">
+            <label for="aiOpenAiModelInput">模型名称</label>
+            <input type="text" id="aiOpenAiModelInput" placeholder="openrouter/free" />
+          </div>
+        </div>
+
+        <div class="ai-setting-group" style="margin-top:12px;">
+          <label style="display:flex; align-items:center; gap:8px; font-weight:500; cursor:pointer;">
+            <input type="checkbox" id="chkAiAdhdStyle" checked />
+            <span>启用 ADHD 友好风格（短分段、重点加粗、温和不催促、绝不剧透）</span>
+          </label>
+        </div>
+
+        <div class="ai-status-msg" id="aiSettingsStatus"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnAiTestConn">🔌 测试连接</button>
+        <button id="btnAiSaveSettings" class="primary">💾 保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gentle Micro-Goal Celebration Toast -->
+  <div class="micro-goal-toast" id="microGoalToast" role="status" aria-live="polite">
+    <div class="micro-goal-toast-title" id="microGoalToastTitle">🎉 这轮阅读微目标完成啦！</div>
+    <div class="micro-goal-toast-sub" id="microGoalToastSub">大脑刚刚稳稳专注了一小段，做得很棒。</div>
+    <div class="micro-goal-toast-actions">
+      <button id="btnGoalChat" class="primary">💬 跟陪读聊一句</button>
+      <button id="btnGoalAgain">➕ 再来一轮</button>
+      <button id="btnGoalRest">☕ 休息一下</button>
     </div>
   </div>
 
@@ -7861,6 +8475,23 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
     // Keyboard shortcuts
     window.addEventListener('keydown', e => {
+      const aiSettingsModalEl = document.getElementById('aiSettingsModal');
+      const aiDrawerEl = document.getElementById('aiDrawer');
+      const isTypingTarget = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable);
+      if (aiSettingsModalEl && aiSettingsModalEl.classList.contains('open')) {
+        if (e.key === 'Escape') aiSettingsModalEl.classList.remove('open');
+        return;
+      }
+      if (isTypingTarget) {
+        if (e.key === 'Escape' && aiDrawerEl && aiDrawerEl.classList.contains('open')) {
+          if (typeof closeAiDrawer === 'function') closeAiDrawer();
+        }
+        return;
+      }
+      if (e.key === 'Escape' && aiDrawerEl && aiDrawerEl.classList.contains('open')) {
+        if (typeof closeAiDrawer === 'function') closeAiDrawer();
+        return;
+      }
       if (els.inputModal.classList.contains('open') || els.bookshelfModal.classList.contains('open') || els.tocModal.classList.contains('open') || els.searchModal.classList.contains('open') || els.bookmarkModal.classList.contains('open') || els.syncModal.classList.contains('open') || document.getElementById('uiSkinModal').classList.contains('open') || document.getElementById('dictModal').classList.contains('open')) {
         if (e.key === 'Escape') {
           closeModal();
@@ -8463,7 +9094,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       const lines = ['# SpeedRead Pro 阅读笔记\n'];
       state.notes.forEach(n => {
         const dateStr = new Date(n.createdAt).toLocaleString('zh-CN');
-        lines.push(`> ${n.text}\n- 来源：《${n.bookTitle}》（进度 ${n.pct || 0}%）· ${dateStr}\n`);
+        const quoted = String(n.text || '').replace(/\n/g, '\n> ');
+        lines.push(`> ${quoted}\n- 来源：《${n.bookTitle}》（进度 ${n.pct || 0}%）· ${dateStr}\n`);
       });
       return lines.join('\n');
     }
@@ -8623,7 +9255,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         obs.observe(bd, { attributes: true, attributeFilter: ['class'] });
         // Prevent iOS Safari touch-scrolling the backdrop/header from moving the underlying page
         bd.addEventListener('touchmove', e => {
-          const scrollable = e.target.closest('.book-list, .toc-list, .bookmark-list, .notes-list, .search-results, .dict-body, textarea, input[type="range"]');
+          const scrollable = e.target.closest('.book-list, .toc-list, .bookmark-list, .notes-list, .search-results, .dict-body, .ai-settings-body, textarea, input[type="range"]');
           if (!scrollable) {
             e.preventDefault();
           }
@@ -8631,6 +9263,676 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       });
     })();
 
+
+    // =========================================================================
+    // AI Reading Companion (陪读) + ADHD Breakpoint Recap + Micro-Goal Engine
+    // =========================================================================
+    const aiState = {
+      config: {
+        provider: 'gemini',
+        geminiKey: '',
+        geminiModel: 'gemini-2.5-flash',
+        openaiBaseUrl: 'https://openrouter.ai/api/v1',
+        openaiKey: '',
+        openaiModel: 'openrouter/free',
+        adhdStyle: true
+      },
+      selectedQuote: '',
+      messages: [],
+      isLoading: false,
+      goal: {
+        active: false,
+        type: 'time',
+        target: 5,
+        elapsedSec: 0,
+        startPIndex: 0,
+        maxPIndex: 0,
+        completed: false,
+        lastActiveTs: Date.now()
+      }
+    };
+
+    const aiEls = {
+      drawer: document.getElementById('aiDrawer'),
+      backdrop: document.getElementById('aiDrawerBackdrop'),
+      providerBadge: document.getElementById('aiProviderBadge'),
+      goalBar: document.getElementById('aiGoalBar'),
+      quoteBox: document.getElementById('aiQuoteBox'),
+      quoteText: document.getElementById('aiQuoteText'),
+      messages: document.getElementById('aiMessages'),
+      emptyState: document.getElementById('aiEmptyState'),
+      input: document.getElementById('aiInput'),
+      btnSend: document.getElementById('btnAiSend'),
+      settingsModal: document.getElementById('aiSettingsModal'),
+      segProvider: document.getElementById('segAiProvider'),
+      geminiFields: document.getElementById('aiGeminiFields'),
+      openAiFields: document.getElementById('aiOpenAiFields'),
+      geminiKeyInput: document.getElementById('aiGeminiKeyInput'),
+      geminiModelInput: document.getElementById('aiGeminiModelInput'),
+      openAiUrlInput: document.getElementById('aiOpenAiUrlInput'),
+      openAiKeyInput: document.getElementById('aiOpenAiKeyInput'),
+      openAiModelInput: document.getElementById('aiOpenAiModelInput'),
+      chkAdhdStyle: document.getElementById('chkAiAdhdStyle'),
+      settingsStatus: document.getElementById('aiSettingsStatus'),
+      goalStatPill: document.getElementById('goalStatPill'),
+      statGoalText: document.getElementById('statGoalText'),
+      goalToast: document.getElementById('microGoalToast'),
+      goalToastTitle: document.getElementById('microGoalToastTitle'),
+      goalToastSub: document.getElementById('microGoalToastSub')
+    };
+
+    function closeMoreMenuIfOpen() {
+      const mm = document.getElementById('topbarMoreMenu');
+      if (mm) mm.classList.remove('open');
+      const mb = document.getElementById('btnMoreMenu');
+      if (mb) mb.setAttribute('aria-expanded', 'false');
+    }
+
+    function hasValidAiKey() {
+      if (aiState.config.provider === 'gemini') return Boolean((aiState.config.geminiKey || '').trim());
+      return Boolean((aiState.config.openaiKey || '').trim() && (aiState.config.openaiBaseUrl || '').trim());
+    }
+
+    function updateAiProviderBadge() {
+      if (!hasValidAiKey()) {
+        aiEls.providerBadge.textContent = '未配置 Key';
+        return;
+      }
+      if (aiState.config.provider === 'gemini') {
+        aiEls.providerBadge.textContent = aiState.config.geminiModel || 'gemini-2.5-flash';
+      } else {
+        aiEls.providerBadge.textContent = aiState.config.openaiModel || 'OpenAI 兼容';
+      }
+    }
+
+    function openAiDrawer() {
+      closeMoreMenuIfOpen();
+      if (typeof pause === 'function') pause();
+      aiEls.drawer.classList.add('open');
+      aiEls.backdrop.classList.add('open');
+      updateAiProviderBadge();
+    }
+
+    function closeAiDrawer() {
+      aiEls.drawer.classList.remove('open');
+      aiEls.backdrop.classList.remove('open');
+    }
+
+    function setAiQuote(text) {
+      aiState.selectedQuote = (text || '').trim();
+      if (aiState.selectedQuote) {
+        aiEls.quoteText.textContent = aiState.selectedQuote;
+        aiEls.quoteBox.classList.add('visible');
+      } else {
+        aiEls.quoteText.textContent = '';
+        aiEls.quoteBox.classList.remove('visible');
+      }
+    }
+
+    function renderAiMarkdown(md) {
+      const safe = escapeHtml(md || '');
+      const lines = safe.split('\n');
+      let out = [];
+      let inUl = false;
+      let inOl = false;
+
+      const formatInline = (str) => str
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>');
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) {
+          if (inUl) { out.push('</ul>'); inUl = false; }
+          if (inOl) { out.push('</ol>'); inOl = false; }
+          continue;
+        }
+        if (/^[-*•]\s+/.test(line)) {
+          if (inOl) { out.push('</ol>'); inOl = false; }
+          if (!inUl) { out.push('<ul>'); inUl = true; }
+          out.push(`<li>${formatInline(line.replace(/^[-*•]\s+/, ''))}</li>`);
+        } else if (/^\d+\.\s+/.test(line)) {
+          if (inUl) { out.push('</ul>'); inUl = false; }
+          if (!inOl) { out.push('<ol>'); inOl = true; }
+          out.push(`<li>${formatInline(line.replace(/^\d+\.\s+/, ''))}</li>`);
+        } else if (/^&gt;\s*/.test(line)) {
+          if (inUl) { out.push('</ul>'); inUl = false; }
+          if (inOl) { out.push('</ol>'); inOl = false; }
+          out.push(`<blockquote>${formatInline(line.replace(/^&gt;\s*/, ''))}</blockquote>`);
+        } else if (/^#{1,3}\s+/.test(line)) {
+          if (inUl) { out.push('</ul>'); inUl = false; }
+          if (inOl) { out.push('</ol>'); inOl = false; }
+          out.push(`<p><strong>${formatInline(line.replace(/^#{1,3}\s+/, ''))}</strong></p>`);
+        } else {
+          if (inUl) { out.push('</ul>'); inUl = false; }
+          if (inOl) { out.push('</ol>'); inOl = false; }
+          out.push(`<p>${formatInline(line)}</p>`);
+        }
+      }
+      if (inUl) out.push('</ul>');
+      if (inOl) out.push('</ol>');
+      return out.join('');
+    }
+
+    function renderAiMessages() {
+      if (aiState.messages.length === 0 && !aiState.isLoading) {
+        aiEls.messages.innerHTML = '';
+        aiEls.messages.appendChild(aiEls.emptyState);
+        aiEls.emptyState.style.display = 'block';
+        return;
+      }
+      aiEls.messages.innerHTML = '';
+      aiState.messages.forEach((m) => {
+        const wrap = document.createElement('div');
+        wrap.className = `ai-msg ${m.role}${m.isError ? ' error' : ''}`;
+
+        const bubble = document.createElement('div');
+        bubble.className = 'ai-msg-bubble';
+        bubble.innerHTML = renderAiMarkdown(m.role === 'user' ? (m.displayText || m.text) : m.text);
+        wrap.appendChild(bubble);
+
+        if (m.role === 'assistant' && !m.isError) {
+          const actions = document.createElement('div');
+          actions.className = 'ai-msg-actions';
+
+          const btnSave = document.createElement('button');
+          btnSave.textContent = '📝 存入笔记';
+          btnSave.addEventListener('click', async () => {
+            const pos = getGlobalPos();
+            const noteBody = m.quote
+              ? `【AI 陪读】\n原句：${m.quote}\n\n${m.text}`
+              : `【AI 陪读】\n${m.text}`;
+            const note = {
+              id: 'note_' + Date.now(),
+              bookId: state.currentBookId || 'sample',
+              bookTitle: state.currentBookTitle || '当前阅读',
+              pIndex: pos.pIndex,
+              pct: pos.pct,
+              text: noteBody,
+              createdAt: Date.now()
+            };
+            state.notes.unshift(note);
+            if (els.noteCount) els.noteCount.textContent = state.notes.length;
+            await kvStore.setItem('speedread_notes_v1', state.notes);
+            btnSave.textContent = '✓ 已存笔记';
+            setTimeout(() => { btnSave.textContent = '📝 存入笔记'; }, 1400);
+          });
+
+          const btnCopy = document.createElement('button');
+          btnCopy.textContent = '📋 复制';
+          btnCopy.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(m.text); } catch (e) {}
+            btnCopy.textContent = '✓ 已复制';
+            setTimeout(() => { btnCopy.textContent = '📋 复制'; }, 1200);
+          });
+
+          actions.appendChild(btnSave);
+          actions.appendChild(btnCopy);
+          wrap.appendChild(actions);
+        }
+
+        aiEls.messages.appendChild(wrap);
+      });
+
+      if (aiState.isLoading) {
+        const loadingWrap = document.createElement('div');
+        loadingWrap.className = 'ai-msg assistant';
+        loadingWrap.innerHTML = '<div class="ai-msg-bubble"><span class="ai-typing"><span class="ai-dot-pulse"></span>陪读正在整理上下文…</span></div>';
+        aiEls.messages.appendChild(loadingWrap);
+      }
+
+      aiEls.messages.scrollTop = aiEls.messages.scrollHeight;
+    }
+
+    function getSurroundingContext(selectedText) {
+      const paras = state.paragraphs || [];
+      if (paras.length === 0) return '';
+      let centerIdx = getGlobalPos().pIndex || 0;
+      if (selectedText) {
+        const needle = selectedText.slice(0, 40);
+        const foundIdx = paras.findIndex((p) => p && p.includes(needle));
+        if (foundIdx >= 0) centerIdx = foundIdx;
+      }
+      const start = Math.max(0, centerIdx - 2);
+      const end = Math.min(paras.length - 1, centerIdx + 2);
+      return paras.slice(start, end + 1).join('\n\n').slice(0, 2200);
+    }
+
+    function getRecapContext() {
+      const paras = state.paragraphs || [];
+      if (paras.length === 0) return '';
+      const pos = getGlobalPos();
+      const endIdx = Math.min(paras.length - 1, Math.max(0, pos.pIndex));
+      const startIdx = Math.max(0, endIdx - 14);
+      const slice = paras.slice(startIdx, endIdx + 1).join('\n\n');
+      return slice.length > 4500 ? slice.slice(-4500) : slice;
+    }
+
+    function buildAiSystemPrompt() {
+      const bookTitle = state.currentBookTitle || '当前阅读文本';
+      const pos = getGlobalPos();
+      const styleRule = aiState.config.adhdStyle
+        ? '你的读者有 ADHD 和轻度阅读障碍，请用温和、平等、像靠谱书友一样的中文沟通：短段落、重点加粗或简洁要点，一眼能扫完，不长篇说教、不催促、绝不剧透当前阅读进度之后的内容。'
+        : '请用清晰、自然、重点突出的中文回复，绝不剧透当前阅读进度之后的内容。';
+      return `你是内置在 SpeedRead Pro 阅读器里的 AI 陪读伙伴。当前正在陪用户读《${bookTitle}》（当前进度约 ${pos.pct || 0}%）。${styleRule} 当解释英文表达或文化背景时，兼顾地道语义、语境妙处和现实生活里的用法。`;
+    }
+
+    async function callAiProvider(historyMessages) {
+      const cfg = aiState.config;
+      const sysPrompt = buildAiSystemPrompt();
+
+      if (cfg.provider === 'gemini') {
+        const key = (cfg.geminiKey || '').trim();
+        const model = (cfg.geminiModel || 'gemini-2.5-flash').trim();
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+        const contents = historyMessages.map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.apiText || m.text }]
+        }));
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sysPrompt }] },
+            contents,
+            generationConfig: { temperature: 0.65, maxOutputTokens: 1200 }
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = data?.error?.message || `HTTP ${res.status}`;
+          if (res.status === 429) throw new Error('触发了免费额度频率限制（429），歇几秒再点一次，或在接口设置里切到 gemini-2.5-flash-lite。');
+          if (res.status === 400 || res.status === 401 || res.status === 403) throw new Error(`API Key 或模型名有误：${msg}`);
+          throw new Error(`Gemini 接口返回错误：${msg}`);
+        }
+        const reply = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
+        if (!reply) throw new Error('模型没有返回内容，可能被安全过滤或网络中断，请换个问法重试。');
+        return reply;
+      } else {
+        const baseUrl = (cfg.openaiBaseUrl || '').trim().replace(/\/+$/, '');
+        const key = (cfg.openaiKey || '').trim();
+        const model = (cfg.openaiModel || 'openrouter/free').trim();
+        const url = `${baseUrl}/chat/completions`;
+        const messages = [
+          { role: 'system', content: sysPrompt },
+          ...historyMessages.map((m) => ({
+            role: m.role === 'assistant' ? 'assistant' : 'user',
+            content: m.apiText || m.text
+          }))
+        ];
+        const headers = {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`
+        };
+        if (baseUrl.includes('openrouter.ai')) {
+          headers['HTTP-Referer'] = location.href || 'https://speedread.local';
+          headers['X-Title'] = 'SpeedRead Pro Companion';
+        }
+        const res = await fetch(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ model, messages, temperature: 0.65, max_tokens: 1200 })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = data?.error?.message || `HTTP ${res.status}`;
+          if (res.status === 429) throw new Error('当前免费接口请求太频繁（429），稍等几秒再试即可。');
+          if (res.status === 401 || res.status === 403) throw new Error(`API Key 无效或无权限：${msg}`);
+          throw new Error(`接口返回错误：${msg}`);
+        }
+        const reply = data?.choices?.[0]?.message?.content?.trim();
+        if (!reply) throw new Error('模型返回为空，请重试。');
+        return reply;
+      }
+    }
+
+    async function sendAiPrompt({ displayText, apiText, quoteUsed = '' }) {
+      if (aiState.isLoading) return;
+      if (!hasValidAiKey()) {
+        openAiDrawer();
+        openAiSettingsModal('请先粘贴一个免费的 API Key（推荐 Google AI Studio，无需绑卡）。');
+        return;
+      }
+
+      aiState.messages.push({ role: 'user', text: displayText, displayText, apiText });
+      aiState.isLoading = true;
+      aiEls.btnSend.disabled = true;
+      renderAiMessages();
+
+      try {
+        const recentHistory = aiState.messages.filter((m) => !m.isError).slice(-10);
+        const reply = await callAiProvider(recentHistory);
+        aiState.messages.push({ role: 'assistant', text: reply, quote: quoteUsed });
+      } catch (err) {
+        aiState.messages.push({
+          role: 'assistant',
+          text: `⚠️ ${err.message || '请求失败，请检查网络连接或 API Key 设置。'}`,
+          isError: true
+        });
+      } finally {
+        aiState.isLoading = false;
+        aiEls.btnSend.disabled = false;
+        renderAiMessages();
+      }
+    }
+
+    function triggerAiLens(lens) {
+      openAiDrawer();
+      const quote = aiState.selectedQuote;
+      const bookTitle = state.currentBookTitle || '当前文本';
+
+      if (lens === 'recap') {
+        const recapCtx = getRecapContext();
+        const pos = getGlobalPos();
+        if (!recapCtx) {
+          aiState.messages.push({ role: 'assistant', text: '当前还没有加载书籍内容，先导入或打开一本书吧。', isError: true });
+          renderAiMessages();
+          return;
+        }
+        const apiText = `我刚重新回到《${bookTitle}》（当前进度 ${pos.pct || 0}%）。以下是我读到这里之前的一段原文：\n\n---\n${recapCtx}\n---\n\n请帮我做一次 ADHD 友好的无剧透断点拉回：\n1. 用 3 句简短的话接上刚才读到的剧情或核心论点（绝对不要剧透后面的内容）；\n2. 列出这段里最关键的 2-4 个人物或核心概念（一句话提醒）；\n3. 最后给一句轻松的“接着往下读”衔接句。`;
+        sendAiPrompt({ displayText: '🧠 帮我无剧透拉回一下刚才的阅读进度', apiText });
+        return;
+      }
+
+      const targetText = quote || (state.paragraphs[getGlobalPos().pIndex] || '').trim();
+      if (!targetText) {
+        aiState.messages.push({ role: 'assistant', text: '请先在书里划选一句你想看的话，或者先打开一本书。', isError: true });
+        renderAiMessages();
+        return;
+      }
+      const surrounding = getSurroundingContext(targetText);
+      const quoteLabel = targetText.length > 60 ? targetText.slice(0, 60) + '…' : targetText;
+
+      if (lens === 'language') {
+        const apiText = `请帮我精读下面这段摘录（来自《${bookTitle}》）：\n\n摘录：「${targetText}」\n\n前后文参考：\n${surrounding}\n\n请按以下结构简明拆解：\n1. **一句话自然中文意思**（贴合语境，不机翻）；\n2. **长难句骨架或关键表达/搭配**（挑出 2-4 个最值得学的地道表达、词组或修辞，讲清在这个语境里的妙处，并顺手举一个日常能用到的简短例句）。`;
+        sendAiPrompt({ displayText: `🔍 拆长难句与表达：「${quoteLabel}」`, apiText, quoteUsed: targetText });
+      } else if (lens === 'culture') {
+        const apiText = `请帮我讲解下面这段摘录里的文化、历史或时代背景（来自《${bookTitle}》）：\n\n摘录：「${targetText}」\n\n前后文参考：\n${surrounding}\n\n请讲清楚：\n1. 这里涉及的历史事件、文化典故、社会潜台词或作者的隐含态度；\n2. 为什么母语读者看到这里会有共鸣或会心一笑；\n3. 保持短段落、好扫读，不要剧透后面章节。`;
+        sendAiPrompt({ displayText: `🏛 讲文化与历史背景：「${quoteLabel}」`, apiText, quoteUsed: targetText });
+      } else if (lens === 'eli5') {
+        const apiText = `请用最接地气的大白话帮我彻底讲透下面这段话（来自《${bookTitle}》）：\n\n摘录：「${targetText}」\n\n前后文参考：\n${surrounding}\n\n要求：\n1. 先用一句话说人话翻译它到底在表达什么；\n2. 给一个生活里的具体类比，帮大脑瞬间抓到画面感；\n3. 简短精炼，不要堆砌术语。`;
+        sendAiPrompt({ displayText: `💡 大白话讲透：「${quoteLabel}」`, apiText, quoteUsed: targetText });
+      }
+    }
+
+    // --- Settings Modal Logic ---
+    function syncAiSettingsUI() {
+      const cfg = aiState.config;
+      const isGemini = cfg.provider === 'gemini';
+      aiEls.geminiFields.style.display = isGemini ? 'block' : 'none';
+      aiEls.openAiFields.style.display = isGemini ? 'none' : 'block';
+      aiEls.segProvider.querySelectorAll('button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.provider === cfg.provider);
+      });
+      aiEls.geminiKeyInput.value = cfg.geminiKey || '';
+      aiEls.geminiModelInput.value = cfg.geminiModel || 'gemini-2.5-flash';
+      aiEls.openAiUrlInput.value = cfg.openaiBaseUrl || 'https://openrouter.ai/api/v1';
+      aiEls.openAiKeyInput.value = cfg.openaiKey || '';
+      aiEls.openAiModelInput.value = cfg.openaiModel || 'openrouter/free';
+      aiEls.chkAdhdStyle.checked = cfg.adhdStyle !== false;
+    }
+
+    function openAiSettingsModal(hintMsg = '') {
+      syncAiSettingsUI();
+      aiEls.settingsStatus.textContent = hintMsg;
+      aiEls.settingsStatus.style.color = hintMsg ? 'var(--accent)' : 'var(--text-muted)';
+      aiEls.settingsModal.classList.add('open');
+    }
+
+    function readAiSettingsFromInputs() {
+      const activeBtn = aiEls.segProvider.querySelector('button.active');
+      aiState.config.provider = activeBtn ? activeBtn.dataset.provider : 'gemini';
+      aiState.config.geminiKey = aiEls.geminiKeyInput.value.trim();
+      aiState.config.geminiModel = aiEls.geminiModelInput.value.trim() || 'gemini-2.5-flash';
+      aiState.config.openaiBaseUrl = aiEls.openAiUrlInput.value.trim() || 'https://openrouter.ai/api/v1';
+      aiState.config.openaiKey = aiEls.openAiKeyInput.value.trim();
+      aiState.config.openaiModel = aiEls.openAiModelInput.value.trim() || 'openrouter/free';
+      aiState.config.adhdStyle = aiEls.chkAdhdStyle.checked;
+    }
+
+    aiEls.segProvider.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        aiState.config.provider = btn.dataset.provider;
+        syncAiSettingsUI();
+      });
+    });
+
+    document.querySelectorAll('[data-gemini-model]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        aiEls.geminiModelInput.value = btn.dataset.geminiModel;
+      });
+    });
+
+    document.querySelectorAll('[data-oai-url]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        aiEls.openAiUrlInput.value = btn.dataset.oaiUrl;
+        aiEls.openAiModelInput.value = btn.dataset.oaiModel;
+      });
+    });
+
+    document.getElementById('btnAiSaveSettings').addEventListener('click', async () => {
+      readAiSettingsFromInputs();
+      await kvStore.setItem('ai_companion_config_v1', aiState.config);
+      updateAiProviderBadge();
+      aiEls.settingsStatus.style.color = '#16a34a';
+      aiEls.settingsStatus.textContent = '✓ 设置已保存在本机浏览器！';
+      setTimeout(() => aiEls.settingsModal.classList.remove('open'), 650);
+    });
+
+    document.getElementById('btnAiTestConn').addEventListener('click', async () => {
+      readAiSettingsFromInputs();
+      if (!hasValidAiKey()) {
+        aiEls.settingsStatus.style.color = '#dc2626';
+        aiEls.settingsStatus.textContent = '请先填好 API Key 再测试连接。';
+        return;
+      }
+      aiEls.settingsStatus.style.color = 'var(--text-muted)';
+      aiEls.settingsStatus.textContent = '正在测试连接…';
+      try {
+        const reply = await callAiProvider([{ role: 'user', text: '请只回复“连接成功”四个字。' }]);
+        await kvStore.setItem('ai_companion_config_v1', aiState.config);
+        updateAiProviderBadge();
+        aiEls.settingsStatus.style.color = '#16a34a';
+        aiEls.settingsStatus.textContent = `✓ 测试通过并已自动保存！模型回复：${reply.slice(0, 30)}`;
+      } catch (err) {
+        aiEls.settingsStatus.style.color = '#dc2626';
+        aiEls.settingsStatus.textContent = `✗ ${err.message}`;
+      }
+    });
+
+    // --- Micro-Goal Engine ---
+    function updateGoalPillUI() {
+      const g = aiState.goal;
+      if (!g.active) {
+        aiEls.goalStatPill.classList.remove('active');
+        return;
+      }
+      aiEls.goalStatPill.classList.add('active');
+      if (g.type === 'time') {
+        const mins = Math.floor(g.elapsedSec / 60);
+        const secs = g.elapsedSec % 60;
+        const fmt = `${mins}:${String(secs).padStart(2, '0')}`;
+        aiEls.statGoalText.textContent = `${fmt} / ${g.target}分`;
+      } else {
+        const done = Math.max(0, g.maxPIndex - g.startPIndex);
+        aiEls.statGoalText.textContent = `${Math.min(done, g.target)} / ${g.target}段`;
+      }
+    }
+
+    function startMicroGoal(type, val) {
+      const pos = getGlobalPos();
+      aiState.goal = {
+        active: true,
+        type,
+        target: Number(val) || 5,
+        elapsedSec: 0,
+        startPIndex: pos.pIndex || 0,
+        maxPIndex: pos.pIndex || 0,
+        completed: false,
+        lastActiveTs: Date.now()
+      };
+      document.querySelectorAll('.ai-goal-chip').forEach((c) => {
+        c.classList.toggle('active', c.dataset.goalType === type && Number(c.dataset.goalVal) === Number(val));
+      });
+      aiEls.goalToast.classList.remove('visible');
+      aiEls.goalBar.classList.remove('open');
+      updateGoalPillUI();
+    }
+
+    function cancelMicroGoal() {
+      aiState.goal.active = false;
+      aiState.goal.completed = false;
+      document.querySelectorAll('.ai-goal-chip').forEach((c) => c.classList.remove('active'));
+      aiEls.goalToast.classList.remove('visible');
+      updateGoalPillUI();
+    }
+
+    function celebrateMicroGoal() {
+      const g = aiState.goal;
+      g.completed = true;
+      g.active = false;
+      updateGoalPillUI();
+      const label = g.type === 'time' ? `${g.target} 分钟` : `${g.target} 段`;
+      aiEls.goalToastTitle.textContent = `🎉 完成这轮 ${label} 微目标啦！`;
+      aiEls.goalToastSub.textContent = '稳稳专注了一小段，不用勉强自己，想继续、聊一句还是歇会儿都行。';
+      aiEls.goalToast.classList.add('visible');
+    }
+
+    ['scroll', 'click', 'keydown', 'touchstart'].forEach((evt) => {
+      window.addEventListener(evt, () => {
+        aiState.goal.lastActiveTs = Date.now();
+      }, { passive: true });
+    });
+
+    setInterval(() => {
+      const g = aiState.goal;
+      if (!g.active || g.completed || document.hidden) return;
+      if (g.type === 'time') {
+        const recentlyActive = (Date.now() - g.lastActiveTs) < 25000;
+        if (state.isPlaying || recentlyActive) {
+          g.elapsedSec += 1;
+          updateGoalPillUI();
+          if (g.elapsedSec >= g.target * 60) {
+            celebrateMicroGoal();
+          }
+        }
+      } else if (g.type === 'para') {
+        const curP = getGlobalPos().pIndex || 0;
+        if (curP > g.maxPIndex) {
+          g.maxPIndex = curP;
+          updateGoalPillUI();
+          if ((g.maxPIndex - g.startPIndex) >= g.target) {
+            celebrateMicroGoal();
+          }
+        }
+      }
+    }, 1000);
+
+    // --- Event Wiring ---
+    document.getElementById('btnAiCompanion').addEventListener('click', openAiDrawer);
+    document.getElementById('btnAiRecap').addEventListener('click', () => triggerAiLens('recap'));
+    document.getElementById('btnAiGoalMenu').addEventListener('click', () => {
+      openAiDrawer();
+      aiEls.goalBar.classList.add('open');
+    });
+    document.getElementById('btnAiCloseDrawer').addEventListener('click', closeAiDrawer);
+    aiEls.backdrop.addEventListener('click', closeAiDrawer);
+    document.getElementById('btnAiOpenSettings').addEventListener('click', () => openAiSettingsModal());
+    document.getElementById('btnAiQuickSetup').addEventListener('click', () => openAiSettingsModal());
+    document.getElementById('btnCloseAiSettings').addEventListener('click', () => aiEls.settingsModal.classList.remove('open'));
+    document.getElementById('btnAiClearQuote').addEventListener('click', () => setAiQuote(''));
+    document.getElementById('btnAiClearChat').addEventListener('click', () => {
+      aiState.messages = [];
+      renderAiMessages();
+    });
+    document.getElementById('btnAiToggleGoal').addEventListener('click', () => {
+      aiEls.goalBar.classList.toggle('open');
+    });
+    aiEls.goalStatPill.addEventListener('click', () => {
+      openAiDrawer();
+      aiEls.goalBar.classList.add('open');
+    });
+    document.getElementById('btnAiCancelGoal').addEventListener('click', () => {
+      cancelMicroGoal();
+      aiEls.goalBar.classList.remove('open');
+    });
+    document.querySelectorAll('.ai-goal-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        startMicroGoal(chip.dataset.goalType, chip.dataset.goalVal);
+      });
+    });
+
+    document.getElementById('btnGoalChat').addEventListener('click', () => {
+      aiEls.goalToast.classList.remove('visible');
+      openAiDrawer();
+      const recapCtx = getRecapContext();
+      const apiText = `我刚完成了一轮专注阅读小目标！以下是刚才读到的片段：\n\n---\n${recapCtx.slice(-1800)}\n---\n\n请用轻松的书友语气夸我一句，然后基于刚才读到的内容提一个低门槛、有意思的小问题，让我随口聊一句就能巩固记忆（不要像考试）。`;
+      sendAiPrompt({ displayText: '🎉 刚完成一轮微目标，跟我聊一句刚才读的内容吧', apiText });
+    });
+    document.getElementById('btnGoalAgain').addEventListener('click', () => {
+      startMicroGoal(aiState.goal.type, aiState.goal.target);
+    });
+    document.getElementById('btnGoalRest').addEventListener('click', () => {
+      aiEls.goalToast.classList.remove('visible');
+    });
+
+    document.querySelectorAll('.ai-lens-btn').forEach((btn) => {
+      btn.addEventListener('click', () => triggerAiLens(btn.dataset.lens));
+    });
+
+    // Selection floating bar -> ✨ 陪读
+    const aiSelectionBtn = document.getElementById('aiSelectionBtn');
+    if (aiSelectionBtn) {
+      aiSelectionBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!selectedTextCache) return;
+        const chosen = selectedTextCache;
+        copyBar.classList.remove('visible');
+        setAiQuote(chosen);
+        openAiDrawer();
+        aiEls.input.focus();
+      });
+    }
+
+    function submitAiInput() {
+      const q = aiEls.input.value.trim();
+      if (!q || aiState.isLoading) return;
+      aiEls.input.value = '';
+      aiEls.input.style.height = 'auto';
+
+      const quote = aiState.selectedQuote;
+      const surrounding = getSurroundingContext(quote);
+      const apiText = quote
+        ? `关于摘录：「${quote}」\n\n前后文参考：\n${surrounding}\n\n我的问题：${q}`
+        : (surrounding ? `当前阅读位置前后文参考：\n${surrounding}\n\n我的问题：${q}` : q);
+
+      sendAiPrompt({ displayText: q, apiText, quoteUsed: quote });
+    }
+
+    aiEls.btnSend.addEventListener('click', submitAiInput);
+    aiEls.input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submitAiInput();
+      }
+    });
+    aiEls.input.addEventListener('input', () => {
+      aiEls.input.style.height = 'auto';
+      aiEls.input.style.height = Math.min(110, aiEls.input.scrollHeight) + 'px';
+    });
+
+    // Load saved AI Companion config on startup
+    (async function initAiCompanion() {
+      try {
+        const saved = await kvStore.getItem('ai_companion_config_v1');
+        if (saved && typeof saved === 'object') {
+          Object.assign(aiState.config, saved);
+        }
+      } catch (e) {}
+      updateAiProviderBadge();
+      renderAiMessages();
+    })();
   </script>
 </body>
 </html>
