@@ -3926,7 +3926,10 @@
 
     <div class="ai-messages" id="aiMessages">
       <div class="ai-empty-state" id="aiEmptyState">
-        <strong>阅读时随时叫我，平时安静不打扰。</strong><br/>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+          <strong>阅读时随时叫我，平时安静不打扰。</strong>
+          <button id="btnAiDismissWelcome" style="border:none; background:transparent; color:var(--text-muted); font-size:11.5px; cursor:pointer; padding:2px 4px; flex-shrink:0;" title="隐藏引导提示">不再显示 ✕</button>
+        </div>
         • 划选书里任意句子点「✨ 陪读」，一键拆长难句、讲文化典故或大白话解释。<br/>
         • 走神或隔几天重开，点「🧠 拉回前情」3 句话无剧透接上。<br/>
         • 每条解读都能一键「📝 存入笔记」，导出 Markdown 直接进得到大脑。<br/>
@@ -9289,7 +9292,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         openaiBaseUrl: 'https://openrouter.ai/api/v1',
         openaiKey: '',
         openaiModel: 'openrouter/free',
-        adhdStyle: true
+        adhdStyle: true,
+        hideWelcome: false
       },
       selectedQuote: '',
       messages: [],
@@ -9432,8 +9436,10 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     function renderAiMessages() {
       if (aiState.messages.length === 0 && !aiState.isLoading) {
         aiEls.messages.innerHTML = '';
-        aiEls.messages.appendChild(aiEls.emptyState);
-        aiEls.emptyState.style.display = 'block';
+        if (!hasValidAiKey() && !aiState.config.hideWelcome) {
+          aiEls.messages.appendChild(aiEls.emptyState);
+          aiEls.emptyState.style.display = 'block';
+        }
         return;
       }
       aiEls.messages.innerHTML = '';
@@ -9729,6 +9735,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       readAiSettingsFromInputs();
       await kvStore.setItem('ai_companion_config_v1', aiState.config);
       updateAiProviderBadge();
+      renderAiMessages();
       aiEls.settingsStatus.style.color = '#16a34a';
       aiEls.settingsStatus.textContent = '✓ 设置已保存在本机浏览器！';
       setTimeout(() => aiEls.settingsModal.classList.remove('open'), 650);
@@ -9747,6 +9754,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         const reply = await callAiProvider([{ role: 'user', text: '请只回复“连接成功”四个字。' }]);
         await kvStore.setItem('ai_companion_config_v1', aiState.config);
         updateAiProviderBadge();
+        renderAiMessages();
         aiEls.settingsStatus.style.color = '#16a34a';
         aiEls.settingsStatus.textContent = `✓ 测试通过并已自动保存！模型回复：${reply.slice(0, 30)}`;
       } catch (err) {
@@ -9854,6 +9862,14 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     aiEls.backdrop.addEventListener('click', closeAiDrawer);
     document.getElementById('btnAiOpenSettings').addEventListener('click', () => openAiSettingsModal());
     document.getElementById('btnAiQuickSetup').addEventListener('click', () => openAiSettingsModal());
+    const btnAiDismissWelcome = document.getElementById('btnAiDismissWelcome');
+    if (btnAiDismissWelcome) {
+      btnAiDismissWelcome.addEventListener('click', async () => {
+        aiState.config.hideWelcome = true;
+        await kvStore.setItem('ai_companion_config_v1', aiState.config);
+        renderAiMessages();
+      });
+    }
     document.getElementById('btnCloseAiSettings').addEventListener('click', () => aiEls.settingsModal.classList.remove('open'));
     document.getElementById('btnAiClearQuote').addEventListener('click', () => setAiQuote(''));
     document.getElementById('btnAiClearChat').addEventListener('click', () => {
