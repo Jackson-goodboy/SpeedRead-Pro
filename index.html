@@ -2703,18 +2703,31 @@
       font-weight: 600;
     }
     .goal-pill {
+      position: fixed;
+      top: 62px;
+      right: 16px;
+      z-index: 62;
       display: none;
       align-items: center;
       gap: 5px;
-      padding: 4px 10px;
+      padding: 5px 11px;
       border-radius: 999px;
-      background: var(--accent-soft);
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       border: 1px solid var(--accent);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
       color: var(--accent);
       cursor: pointer;
       font-size: 12px;
       font-weight: 600;
       white-space: nowrap;
+      opacity: 0.92;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    .goal-pill:hover {
+      opacity: 1;
+      transform: translateY(-1px);
     }
     .goal-pill.active {
       display: inline-flex;
@@ -3175,7 +3188,6 @@
     </div>
 
     <div class="topbar-right">
-      <button id="goalStatPill" class="goal-pill" title="点击调整或取消微目标">🎯 <strong id="statGoalText">0/5分</strong></button>
       <button id="btnAiCompanion" class="tb-icon-btn tb-ai-btn" title="打开 AI 陪读抽屉">✨ <span class="tb-lbl">陪读</span></button>
       <button id="btnToc" class="tb-icon-btn" title="目录">☰ <span class="tb-lbl">目录</span></button>
       <button id="btnSearch" class="tb-icon-btn" title="全文搜索">🔍</button>
@@ -3183,6 +3195,8 @@
       <button id="btnMoreMenu" class="tb-icon-btn" title="更多功能" aria-haspopup="true" aria-expanded="false">⋯</button>
     </div>
   </header>
+
+  <button id="goalStatPill" class="goal-pill" title="点击调整或取消微目标">🎯 <strong id="statGoalText">0/5分</strong></button>
 
   <!-- Floating Glass More Menu -->
   <div class="topbar-more-menu" id="topbarMoreMenu" role="menu">
@@ -3795,7 +3809,7 @@
 
   <!-- UI Skin Quick Picker Modal -->
   <div class="modal-backdrop" id="uiSkinModal">
-    <div class="modal" style="max-width:520px;">
+    <div class="modal" style="max-width:520px; max-height:88vh; display:flex; flex-direction:column;">
       <div class="modal-header">
         <h3>🎨 选择阅读界面风格</h3>
         <button id="btnCloseUiSkin">关闭</button>
@@ -3930,12 +3944,12 @@
 
   <!-- AI Settings Modal -->
   <div class="modal-backdrop" id="aiSettingsModal">
-    <div class="modal" style="max-width:520px;">
+    <div class="modal" style="max-width:520px; max-height:88vh; display:flex; flex-direction:column;">
       <div class="modal-header">
         <h2>✨ AI 陪读接口设置（本地直连）</h2>
         <button id="btnCloseAiSettings">✕</button>
       </div>
-      <div class="ai-settings-body" style="padding:14px 16px; overflow-y:auto; max-height:72vh;">
+      <div class="ai-settings-body" style="padding:14px 16px; overflow-y:auto; flex:1; min-height:0;">
         <div class="ai-setting-group">
           <label>选择接口类型</label>
           <div class="segmented" id="segAiProvider">
@@ -3951,11 +3965,11 @@
           </div>
           <div class="ai-setting-group">
             <label for="aiGeminiModelInput">模型名称</label>
-            <input type="text" id="aiGeminiModelInput" value="gemini-2.5-flash" />
+            <input type="text" id="aiGeminiModelInput" value="gemini-3.5-flash-lite" />
             <div class="ai-preset-row">
-              <button type="button" class="ai-preset-chip" data-gemini-model="gemini-2.5-flash">gemini-2.5-flash（推荐）</button>
-              <button type="button" class="ai-preset-chip" data-gemini-model="gemini-2.5-flash-lite">gemini-2.5-flash-lite（极快）</button>
-              <button type="button" class="ai-preset-chip" data-gemini-model="gemini-2.0-flash">gemini-2.0-flash</button>
+              <button type="button" class="ai-preset-chip" data-gemini-model="gemini-3.5-flash-lite">gemini-3.5-flash-lite（免费极快）</button>
+              <button type="button" class="ai-preset-chip" data-gemini-model="gemini-3.5-flash">gemini-3.5-flash（更强）</button>
+              <button type="button" class="ai-preset-chip" data-gemini-model="gemini-2.5-flash">gemini-2.5-flash</button>
             </div>
           </div>
           <div class="ai-help-hint">
@@ -9271,7 +9285,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       config: {
         provider: 'gemini',
         geminiKey: '',
-        geminiModel: 'gemini-2.5-flash',
+        geminiModel: 'gemini-3.5-flash-lite',
         openaiBaseUrl: 'https://openrouter.ai/api/v1',
         openaiKey: '',
         openaiModel: 'openrouter/free',
@@ -9339,7 +9353,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         return;
       }
       if (aiState.config.provider === 'gemini') {
-        aiEls.providerBadge.textContent = aiState.config.geminiModel || 'gemini-2.5-flash';
+        aiEls.providerBadge.textContent = aiState.config.geminiModel || 'gemini-3.5-flash-lite';
       } else {
         aiEls.providerBadge.textContent = aiState.config.openaiModel || 'OpenAI 兼容';
       }
@@ -9524,7 +9538,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
       if (cfg.provider === 'gemini') {
         const key = (cfg.geminiKey || '').trim();
-        const model = (cfg.geminiModel || 'gemini-2.5-flash').trim();
+        const model = (cfg.geminiModel || 'gemini-3.5-flash-lite').trim();
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
         const contents = historyMessages.map((m) => ({
           role: m.role === 'assistant' ? 'model' : 'user',
@@ -9542,7 +9556,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           const msg = data?.error?.message || `HTTP ${res.status}`;
-          if (res.status === 429) throw new Error('触发了免费额度频率限制（429），歇几秒再点一次，或在接口设置里切到 gemini-2.5-flash-lite。');
+          if (res.status === 429) throw new Error('触发了免费额度频率限制（429），歇几秒再点一次，或在接口设置里切到 gemini-3.5-flash-lite。');
           if (res.status === 400 || res.status === 401 || res.status === 403) throw new Error(`API Key 或模型名有误：${msg}`);
           throw new Error(`Gemini 接口返回错误：${msg}`);
         }
@@ -9666,7 +9680,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         b.classList.toggle('active', b.dataset.provider === cfg.provider);
       });
       aiEls.geminiKeyInput.value = cfg.geminiKey || '';
-      aiEls.geminiModelInput.value = cfg.geminiModel || 'gemini-2.5-flash';
+      aiEls.geminiModelInput.value = cfg.geminiModel || 'gemini-3.5-flash-lite';
       aiEls.openAiUrlInput.value = cfg.openaiBaseUrl || 'https://openrouter.ai/api/v1';
       aiEls.openAiKeyInput.value = cfg.openaiKey || '';
       aiEls.openAiModelInput.value = cfg.openaiModel || 'openrouter/free';
@@ -9684,7 +9698,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       const activeBtn = aiEls.segProvider.querySelector('button.active');
       aiState.config.provider = activeBtn ? activeBtn.dataset.provider : 'gemini';
       aiState.config.geminiKey = aiEls.geminiKeyInput.value.trim();
-      aiState.config.geminiModel = aiEls.geminiModelInput.value.trim() || 'gemini-2.5-flash';
+      aiState.config.geminiModel = aiEls.geminiModelInput.value.trim() || 'gemini-3.5-flash-lite';
       aiState.config.openaiBaseUrl = aiEls.openAiUrlInput.value.trim() || 'https://openrouter.ai/api/v1';
       aiState.config.openaiKey = aiEls.openAiKeyInput.value.trim();
       aiState.config.openaiModel = aiEls.openAiModelInput.value.trim() || 'openrouter/free';
