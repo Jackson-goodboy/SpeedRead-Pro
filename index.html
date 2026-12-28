@@ -4439,6 +4439,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
       state.currentBookId = book.id;
       state.currentBookTitle = book.title;
+      if (typeof loadAiChatForCurrentBook === 'function') loadAiChatForCurrentBook();
       if (touch) {
         await touchBookToTop(book);
       }
@@ -9297,6 +9298,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       },
       selectedQuote: '',
       messages: [],
+      chatsByBook: {},
+      loadedBookKey: '',
       isLoading: false,
       goal: {
         active: false,
@@ -9363,9 +9366,41 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }
     }
 
+    function getAiBookKey() {
+      return state.currentBookId || ('title_' + (state.currentBookTitle || 'sample'));
+    }
+
+    async function saveAiChatForCurrentBook() {
+      try {
+        const key = getAiBookKey();
+        aiState.loadedBookKey = key;
+        const clean = aiState.messages
+          .filter((m) => !m.isError)
+          .slice(-60)
+          .map((m) => ({
+            role: m.role,
+            text: m.text,
+            displayText: m.displayText || m.text,
+            quote: m.quote || ''
+          }));
+        aiState.chatsByBook[key] = clean;
+        await kvStore.setItem('ai_companion_chats_v1', aiState.chatsByBook);
+      } catch (e) {}
+    }
+
+    function loadAiChatForCurrentBook() {
+      const key = getAiBookKey();
+      aiState.loadedBookKey = key;
+      const savedList = aiState.chatsByBook[key];
+      aiState.messages = Array.isArray(savedList) ? savedList.map((m) => ({ ...m })) : [];
+      setAiQuote('');
+      renderAiMessages();
+    }
+
     function openAiDrawer() {
       closeMoreMenuIfOpen();
       if (typeof pause === 'function') pause();
+      if (aiState.loadedBookKey !== getAiBookKey()) loadAiChatForCurrentBook();
       aiEls.drawer.classList.add('open');
       aiEls.backdrop.classList.add('open');
       updateAiProviderBadge();
@@ -9624,6 +9659,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         const recentHistory = aiState.messages.filter((m) => !m.isError).slice(-10);
         const reply = await callAiProvider(recentHistory);
         aiState.messages.push({ role: 'assistant', text: reply, quote: quoteUsed });
+        await saveAiChatForCurrentBook();
       } catch (err) {
         aiState.messages.push({
           role: 'assistant',
@@ -9872,8 +9908,9 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
     }
     document.getElementById('btnCloseAiSettings').addEventListener('click', () => aiEls.settingsModal.classList.remove('open'));
     document.getElementById('btnAiClearQuote').addEventListener('click', () => setAiQuote(''));
-    document.getElementById('btnAiClearChat').addEventListener('click', () => {
+    document.getElementById('btnAiClearChat').addEventListener('click', async () => {
       aiState.messages = [];
+      await saveAiChatForCurrentBook();
       renderAiMessages();
     });
     document.getElementById('btnAiToggleGoal').addEventListener('click', () => {
@@ -9959,9 +9996,13 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         if (saved && typeof saved === 'object') {
           Object.assign(aiState.config, saved);
         }
+        const savedChats = await kvStore.getItem('ai_companion_chats_v1');
+        if (savedChats && typeof savedChats === 'object') {
+          aiState.chatsByBook = savedChats;
+        }
       } catch (e) {}
       updateAiProviderBadge();
-      renderAiMessages();
+      loadAiChatForCurrentBook();
     })();
   </script>
 </body>
