@@ -2561,13 +2561,18 @@
         top: auto !important;
         bottom: calc(118px + env(safe-area-inset-bottom, 0px)) !important;
         transform: translateX(-50%) !important;
-        padding: 6px 12px;
-        gap: 8px;
+        max-width: 94vw;
+        flex-wrap: wrap;
+        justify-content: center;
+        border-radius: 18px;
+        padding: 6px 10px;
+        gap: 4px 6px;
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
       }
       .copy-toast button {
-        padding: 6px 10px;
-        font-size: 13.5px;
+        padding: 6px 9px;
+        font-size: 13px;
+        white-space: nowrap;
       }
     }
 
