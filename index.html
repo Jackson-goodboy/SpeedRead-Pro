@@ -530,11 +530,13 @@
       right: 0 !important;
       width: 100% !important;
     }
-    .modal-backdrop {
-      overscroll-behavior: contain;
+    .modal-backdrop,
+    .ai-drawer-backdrop {
+      overscroll-behavior: none;
       touch-action: none;
     }
-    .modal {
+    .modal,
+    .ai-drawer {
       overscroll-behavior: contain;
     }
     .book-list,
@@ -544,7 +546,10 @@
     .notes-list,
     .search-results,
     .dict-body,
-    .modal textarea {
+    .ai-messages,
+    .ai-quote-text,
+    .modal textarea,
+    .ai-drawer textarea {
       overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
       touch-action: pan-y;
@@ -8506,8 +8511,8 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         }
         return;
       }
-      if (e.key === 'Escape' && aiDrawerEl && aiDrawerEl.classList.contains('open')) {
-        if (typeof closeAiDrawer === 'function') closeAiDrawer();
+      if (aiDrawerEl && aiDrawerEl.classList.contains('open')) {
+        if (e.key === 'Escape' && typeof closeAiDrawer === 'function') closeAiDrawer();
         return;
       }
       if (els.inputModal.classList.contains('open') || els.bookshelfModal.classList.contains('open') || els.tocModal.classList.contains('open') || els.searchModal.classList.contains('open') || els.bookmarkModal.classList.contains('open') || els.syncModal.classList.contains('open') || document.getElementById('uiSkinModal').classList.contains('open') || document.getElementById('dictModal').classList.contains('open')) {
@@ -9233,7 +9238,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       renderReader();
     })();
   
-    // --- Strict Background Scroll Lock for Bookshelf & All Modals ---
+    // --- Strict Background Scroll Lock for Bookshelf, AI Companion Drawer & All Modals ---
     (function initModalScrollIsolation() {
       let isLocked = false;
       let savedScrollY = 0;
@@ -9242,7 +9247,7 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       let savedPdfPage = 1;
 
       function updateBodyScrollLock() {
-        const anyOpen = Boolean(document.querySelector('.modal-backdrop.open'));
+        const anyOpen = Boolean(document.querySelector('.modal-backdrop.open, .ai-drawer.open, .ai-drawer-backdrop.open'));
         if (anyOpen && !isLocked) {
           isLocked = true;
           savedScrollY = window.scrollY || window.pageYOffset || 0;
@@ -9267,18 +9272,65 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
         }
       }
 
-      const modalBackdrops = document.querySelectorAll('.modal-backdrop');
+      const overlayEls = document.querySelectorAll('.modal-backdrop, .ai-drawer, .ai-drawer-backdrop');
       const obs = new MutationObserver(updateBodyScrollLock);
-      modalBackdrops.forEach(bd => {
-        obs.observe(bd, { attributes: true, attributeFilter: ['class'] });
-        // Prevent iOS Safari touch-scrolling the backdrop/header from moving the underlying page
-        bd.addEventListener('touchmove', e => {
-          const scrollable = e.target.closest('.book-list, .toc-list, .bookmark-list, .notes-list, .search-results, .dict-body, .ai-settings-body, textarea, input[type="range"]');
+      overlayEls.forEach(el => {
+        obs.observe(el, { attributes: true, attributeFilter: ['class'] });
+      });
+
+      const SCROLLABLE_SELECTOR = '.book-list, .toc-list, .bookmark-list, .notes-list, .search-results, .dict-body, .ai-settings-body, .ai-messages, .ai-quote-text, textarea, input[type="range"]';
+
+      function bindOverlayScrollGuard(container) {
+        if (!container) return;
+        let touchStartY = 0;
+        container.addEventListener('touchstart', e => {
+          if (e.touches && e.touches.length === 1) {
+            touchStartY = e.touches[0].clientY;
+          }
+        }, { passive: true });
+        container.addEventListener('touchmove', e => {
+          const scrollable = e.target.closest(SCROLLABLE_SELECTOR);
           if (!scrollable) {
             e.preventDefault();
+            return;
+          }
+          if (scrollable.matches('input[type="range"]')) return;
+          const canScroll = scrollable.scrollHeight > scrollable.clientHeight + 1;
+          if (!canScroll) {
+            e.preventDefault();
+            return;
+          }
+          if (e.touches && e.touches.length === 1) {
+            const deltaY = e.touches[0].clientY - touchStartY;
+            const atTop = scrollable.scrollTop <= 0;
+            const atBottom = scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 1;
+            if ((atTop && deltaY > 0) || (atBottom && deltaY < 0)) {
+              e.preventDefault();
+            }
           }
         }, { passive: false });
-      });
+        container.addEventListener('wheel', e => {
+          const scrollable = e.target.closest(SCROLLABLE_SELECTOR);
+          if (!scrollable || scrollable.matches('input[type="range"]')) {
+            e.preventDefault();
+            return;
+          }
+          const canScroll = scrollable.scrollHeight > scrollable.clientHeight + 1;
+          const atTop = scrollable.scrollTop <= 0;
+          const atBottom = scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 1;
+          if (!canScroll || (atTop && e.deltaY < 0) || (atBottom && e.deltaY > 0)) {
+            e.preventDefault();
+          }
+          e.stopPropagation();
+        }, { passive: false });
+      }
+
+      document.querySelectorAll('.modal-backdrop, .ai-drawer').forEach(bindOverlayScrollGuard);
+      const aiBackdrop = document.getElementById('aiDrawerBackdrop');
+      if (aiBackdrop) {
+        aiBackdrop.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+        aiBackdrop.addEventListener('wheel', e => e.preventDefault(), { passive: false });
+      }
     })();
 
 
