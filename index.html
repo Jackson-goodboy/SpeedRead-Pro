@@ -639,6 +639,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js" defer></script>
   <style>
     :root {
       --bg: #f6f3eb;
@@ -1160,6 +1161,47 @@
 
     .copy-toast.visible {
       display: inline-flex;
+    }
+
+    .pronounce-toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+      transform: translate(-50%, 14px);
+      z-index: 95;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      max-width: min(92vw, 520px);
+      padding: 9px 14px;
+      border-radius: 12px;
+      background: var(--text);
+      color: var(--bg);
+      font-size: 12.5px;
+      line-height: 1.45;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .pronounce-toast.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(-50%, 0);
+    }
+    .pronounce-toast .pt-action {
+      flex-shrink: 0;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pronounce-toast .pt-action:hover {
+      filter: brightness(1.08);
     }
 
 
@@ -3553,13 +3595,15 @@
     <img id="imgLightboxPic" src="" alt="" />
   </div>
 
-  <!-- Floating Dictionary, Copy & Note Selection Bar -->
+  <!-- Floating Dictionary, Pronounce, Copy & Note Selection Bar -->
   <div class="copy-toast" id="copySelectionBar">
     <button id="aiSelectionBtn" style="color:var(--accent); font-weight:600;">✨ 陪读</button>
+    <button id="speakSelectionBtn">🔊 发音</button>
     <button id="dictSelectionBtn">📖 查词</button>
     <button id="copySelectionBtn">📋 复制</button>
     <button id="noteSelectionBtn">📝 记笔记</button>
   </div>
+  <div class="pronounce-toast" id="pronounceToast" role="status" aria-live="polite"></div>
 
   <!-- Floating Bottom Dock -->
   <div class="dock" style="flex-direction:column;">
@@ -7581,15 +7625,26 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       gdriveState.clientId = e.target.value.trim();
       await kvStore.setItem('gdrive_client_id', gdriveState.clientId);
     });
-    async function saveGdriveToken(token, expiresInSec = 3600) {
+    const GDRIVE_SCOPES = 'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive';
+    const GDRIVE_SCOPE_VER = 'v2_drive_full';
+    const PRONOUNCE_DRIVE_FOLDER_NAME = '需要会读的中英文';
+    const PRONOUNCE_DRIVE_FILE_NAME = '需要会读的中英文.md';
+    const PRONOUNCE_QUEUE_KEY = 'pronounce_drive_queue_v1';
+    const PRONOUNCE_FOLDER_ID_KEY = 'pronounce_drive_folder_id_v1';
+
+    async function saveGdriveToken(token, expiresInSec = 3600, hasFullDrive = true) {
       gdriveState.accessToken = token;
+      gdriveState.hasFullDriveScope = Boolean(hasFullDrive);
       const exp = Date.now() + Math.max(60, Number(expiresInSec) - 120) * 1000;
       await kvStore.setItem('gdrive_token', token);
       await kvStore.setItem('gdrive_token_exp', exp);
       await kvStore.setItem('gdrive_authed_before', true);
+      if (hasFullDrive) {
+        await kvStore.setItem('gdrive_scope_ver', GDRIVE_SCOPE_VER);
+      }
     }
 
-    function requestGdriveAuth({ silent = false } = {}) {
+    function requestGdriveAuth({ silent = false, pullBooks = true, onSuccess = null } = {}) {
       if (!gdriveState.clientId) return;
       if (location.protocol === 'file:') {
         if (!silent) setSyncStatus('Google 登录不支持 file:// 本地文件打开，请部署到 HTTPS 网址或使用 localhost 打开', true);
@@ -7602,18 +7657,270 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
 
       const tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: gdriveState.clientId,
-        scope: 'https://www.googleapis.com/auth/drive.appdata',
+        scope: GDRIVE_SCOPES,
         callback: async resp => {
           if (resp.error) {
             if (!silent) setSyncStatus(`登录失败：${resp.error}`, true);
             return;
           }
-          await saveGdriveToken(resp.access_token, resp.expires_in);
-          setSyncStatus('已连接 Google Drive，正在拉取最新进度...');
-          await gdrivePull(false);
+          const grantedScope = String(resp.scope || '');
+          const hasFull = !grantedScope || grantedScope.includes('https://www.googleapis.com/auth/drive');
+          await saveGdriveToken(resp.access_token, resp.expires_in, hasFull);
+          if (pullBooks) {
+            setSyncStatus('已连接 Google Drive，正在拉取最新进度...');
+            await gdrivePull(false);
+          }
+          flushPronounceDriveQueue({ notify: true });
+          if (typeof onSuccess === 'function') {
+            try { await onSuccess(); } catch (e) {}
+          }
         }
       });
       tokenClient.requestAccessToken({ prompt: silent ? '' : 'select_account' });
+    }
+
+    let pronounceToastTimer = null;
+    function showPronounceToast(html, { duration = 3400, actionLabel = '', onAction = null } = {}) {
+      const el = document.getElementById('pronounceToast');
+      if (!el) return;
+      clearTimeout(pronounceToastTimer);
+      el.innerHTML = '';
+      const span = document.createElement('span');
+      span.innerHTML = html;
+      el.appendChild(span);
+      if (actionLabel && typeof onAction === 'function') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pt-action';
+        btn.textContent = actionLabel;
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          el.classList.remove('visible');
+          onAction();
+        });
+        el.appendChild(btn);
+      }
+      el.classList.add('visible');
+      if (duration > 0) {
+        pronounceToastTimer = setTimeout(() => el.classList.remove('visible'), duration);
+      }
+    }
+
+    async function gdriveEnsurePronounceFolder() {
+      const headers = { Authorization: `Bearer ${gdriveState.accessToken}` };
+      const cachedId = gdriveState.pronounceFolderId || (await kvStore.getItem(PRONOUNCE_FOLDER_ID_KEY));
+      if (cachedId) {
+        const check = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(cachedId)}?fields=id,name,trashed`,
+          { headers }
+        );
+        if (check.ok) {
+          const info = await check.json();
+          if (info && info.id && !info.trashed) {
+            gdriveState.pronounceFolderId = info.id;
+            return info.id;
+          }
+        } else if (check.status === 401 || check.status === 403) {
+          const err = new Error('DRIVE_AUTH_REQUIRED');
+          err.status = check.status;
+          throw err;
+        }
+      }
+
+      const escapedName = PRONOUNCE_DRIVE_FOLDER_NAME.replace(/'/g, "\\'");
+      const q = encodeURIComponent(`name='${escapedName}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+      const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files?spaces=drive&q=${q}&fields=files(id,name)&pageSize=5`,
+        { headers }
+      );
+      if (res.status === 401 || res.status === 403) {
+        const err = new Error('DRIVE_AUTH_REQUIRED');
+        err.status = res.status;
+        throw err;
+      }
+      if (!res.ok) throw new Error(`查找文件夹失败 (${res.status})`);
+      const data = await res.json();
+      if (data.files && data.files.length > 0) {
+        const folderId = data.files[0].id;
+        gdriveState.pronounceFolderId = folderId;
+        await kvStore.setItem(PRONOUNCE_FOLDER_ID_KEY, folderId);
+        return folderId;
+      }
+
+      const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: PRONOUNCE_DRIVE_FOLDER_NAME,
+          mimeType: 'application/vnd.google-apps.folder'
+        })
+      });
+      if (createRes.status === 401 || createRes.status === 403) {
+        const err = new Error('DRIVE_AUTH_REQUIRED');
+        err.status = createRes.status;
+        throw err;
+      }
+      if (!createRes.ok) throw new Error(`创建文件夹失败 (${createRes.status})`);
+      const created = await createRes.json();
+      gdriveState.pronounceFolderId = created.id;
+      await kvStore.setItem(PRONOUNCE_FOLDER_ID_KEY, created.id);
+      return created.id;
+    }
+
+    async function gdrivePushPronounceEntries(entries) {
+      if (!Array.isArray(entries) || entries.length === 0) return { added: 0, updated: 0, skipped: 0 };
+      const headers = { Authorization: `Bearer ${gdriveState.accessToken}` };
+      const folderId = await gdriveEnsurePronounceFolder();
+
+      const escapedFile = PRONOUNCE_DRIVE_FILE_NAME.replace(/'/g, "\\'");
+      const q = encodeURIComponent(`name='${escapedFile}' and '${folderId}' in parents and trashed=false`);
+      const findRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files?spaces=drive&q=${q}&fields=files(id,name)&pageSize=5`,
+        { headers }
+      );
+      if (findRes.status === 401 || findRes.status === 403) {
+        const err = new Error('DRIVE_AUTH_REQUIRED');
+        err.status = findRes.status;
+        throw err;
+      }
+      if (!findRes.ok) throw new Error(`查找词汇文件失败 (${findRes.status})`);
+      const findData = await findRes.json();
+      const existingFileId = findData.files && findData.files[0] ? findData.files[0].id : null;
+
+      let content = `# ${PRONOUNCE_DRIVE_FOLDER_NAME}\n\n`;
+      if (existingFileId) {
+        const dlRes = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(existingFileId)}?alt=media`,
+          { headers }
+        );
+        if (dlRes.ok) {
+          const existingText = await dlRes.text();
+          if (existingText && existingText.trim()) {
+            content = existingText.endsWith('\n') ? existingText : existingText + '\n';
+          }
+        }
+      }
+
+      const lines = content.split('\n');
+      let added = 0;
+      let updated = 0;
+      let skipped = 0;
+
+      for (const item of entries) {
+        const cleanTerm = String(item.term || '').replace(/\s+/g, ' ').trim();
+        if (!cleanTerm) continue;
+        const notation = String(item.phonetic || '').trim();
+        const bookLabel = String(item.bookTitle || '').trim();
+        const dateStr = item.dateStr || new Date().toISOString().slice(0, 10);
+        const metaPart = bookLabel ? `*(${dateStr} · 《${bookLabel}》)*` : `*(${dateStr})*`;
+        const formattedLine = notation
+          ? `- **${cleanTerm}** \`${notation}\`  ${metaPart}`
+          : `- **${cleanTerm}**  ${metaPart}`;
+
+        const lowerMarker = `- **${cleanTerm.toLowerCase()}**`;
+        const existingIdx = lines.findIndex(l => l.trim().toLowerCase().startsWith(lowerMarker));
+        if (existingIdx !== -1) {
+          // If previously saved without notation and we now have it, upgrade the line
+          if (notation && !lines[existingIdx].includes('`')) {
+            lines[existingIdx] = formattedLine;
+            updated++;
+          } else {
+            skipped++;
+          }
+        } else {
+          if (lines.length && lines[lines.length - 1] === '') {
+            lines.splice(lines.length - 1, 0, formattedLine);
+          } else {
+            lines.push(formattedLine);
+          }
+          added++;
+        }
+      }
+
+      if (added === 0 && updated === 0) {
+        return { added, updated, skipped };
+      }
+
+      const finalContent = lines.join('\n').replace(/\n*$/, '\n');
+      const boundary = 'speedread_pronounce_' + Date.now();
+      const metadata = existingFileId
+        ? { name: PRONOUNCE_DRIVE_FILE_NAME, mimeType: 'text/markdown' }
+        : { name: PRONOUNCE_DRIVE_FILE_NAME, parents: [folderId], mimeType: 'text/markdown' };
+      const body =
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
+        `--${boundary}\r\nContent-Type: text/markdown; charset=UTF-8\r\n\r\n${finalContent}\r\n` +
+        `--${boundary}--`;
+      const uploadUrl = existingFileId
+        ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingFileId)}?uploadType=multipart`
+        : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+      const uploadRes = await fetch(uploadUrl, {
+        method: existingFileId ? 'PATCH' : 'POST',
+        headers: {
+          ...headers,
+          'Content-Type': `multipart/related; boundary=${boundary}`
+        },
+        body
+      });
+      if (uploadRes.status === 401 || uploadRes.status === 403) {
+        const err = new Error('DRIVE_AUTH_REQUIRED');
+        err.status = uploadRes.status;
+        throw err;
+      }
+      if (!uploadRes.ok) throw new Error(`写入 Google Drive 失败 (${uploadRes.status})`);
+      return { added, updated, skipped };
+    }
+
+    let pronounceFlushInFlight = false;
+    async function flushPronounceDriveQueue({ notify = false, latestItem = null } = {}) {
+      if (pronounceFlushInFlight) return;
+      const queue = (await kvStore.getItem(PRONOUNCE_QUEUE_KEY)) || [];
+      if (!Array.isArray(queue) || queue.length === 0) return;
+
+      if (!gdriveState.accessToken || !gdriveState.hasFullDriveScope) {
+        if (notify) {
+          const preview = latestItem
+            ? `🔊 <strong>${escapeHtml(latestItem.term)}</strong>${latestItem.phonetic ? ` <code>${escapeHtml(latestItem.phonetic)}</code>` : ''} 已暂存，授权后自动同步到 Drive「${PRONOUNCE_DRIVE_FOLDER_NAME}」`
+            : `有 ${queue.length} 条发音词待同步到 Google Drive「${PRONOUNCE_DRIVE_FOLDER_NAME}」`;
+          showPronounceToast(preview, {
+            duration: 6500,
+            actionLabel: '授权 Google Drive',
+            onAction: () => requestGdriveAuth({ silent: false, pullBooks: false })
+          });
+        }
+        return;
+      }
+
+      pronounceFlushInFlight = true;
+      try {
+        const result = await gdrivePushPronounceEntries(queue);
+        await kvStore.setItem(PRONOUNCE_QUEUE_KEY, []);
+        if (notify) {
+          if (latestItem) {
+            const noteHtml = latestItem.phonetic ? ` <code style="opacity:0.9;">${escapeHtml(latestItem.phonetic)}</code>` : '';
+            const statusText = result.added > 0 || result.updated > 0
+              ? `已推送到 Drive「${PRONOUNCE_DRIVE_FOLDER_NAME}」`
+              : `已在 Drive「${PRONOUNCE_DRIVE_FOLDER_NAME}」中`;
+            showPronounceToast(`🔊 <strong>${escapeHtml(latestItem.term)}</strong>${noteHtml} · ${statusText}`, { duration: 3600 });
+          } else if (result.added > 0 || result.updated > 0) {
+            showPronounceToast(`☁️ 已将 ${result.added + result.updated} 条发音词同步到 Drive「${PRONOUNCE_DRIVE_FOLDER_NAME}」`, { duration: 3200 });
+          }
+        }
+      } catch (err) {
+        if (err && (err.message === 'DRIVE_AUTH_REQUIRED' || err.status === 401 || err.status === 403)) {
+          gdriveState.hasFullDriveScope = false;
+          if (notify) {
+            showPronounceToast(`需要重新授权 Google Drive 文件夹写入权限（已暂存 ${queue.length} 条）`, {
+              duration: 6500,
+              actionLabel: '重新授权',
+              onAction: () => requestGdriveAuth({ silent: false, pullBooks: false })
+            });
+          }
+        } else if (notify) {
+          showPronounceToast(`🔊 已发音（暂存本地，Drive 同步稍后重试：${escapeHtml(err && err.message ? err.message : '网络异常')}）`, { duration: 4000 });
+        }
+      } finally {
+        pronounceFlushInFlight = false;
+      }
     }
 
     document.getElementById('btnGdriveLogin').addEventListener('click', async () => {
@@ -8593,8 +8900,10 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       selectedTextCache = text;
       const range = sel.getRangeAt(0);
       const rect = range.getBoundingClientRect();
-      copyBar.style.left = `${Math.max(125, Math.min(window.innerWidth - 125, rect.left + rect.width / 2))}px`;
+      copyBar.style.left = `${Math.max(165, Math.min(window.innerWidth - 165, rect.left + rect.width / 2))}px`;
       copyBar.style.top = `${Math.max(48, rect.top - 10)}px`;
+      const speakBtnEl = document.getElementById('speakSelectionBtn');
+      if (speakBtnEl) speakBtnEl.textContent = '🔊 发音';
       const dictBtnEl = document.getElementById('dictSelectionBtn');
       if (dictBtnEl) dictBtnEl.textContent = '📖 查词';
       copyBtn.textContent = '📋 复制';
@@ -8770,14 +9079,14 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       });
     }
 
-    async function speakText(text) {
+    async function speakText(text, { useDictAudio = true } = {}) {
       const clean = String(text || '').trim();
       if (!clean) return;
       if (typeof speechSynthesis !== 'undefined') {
         try { speechSynthesis.cancel(); } catch (e) {}
       }
-      // 1. Prefer real studio human recording from Dictionary API
-      if (dictState.audioUrl) {
+      // 1. Prefer real studio human recording from Dictionary API when speaking from dictionary modal
+      if (useDictAudio && dictState.audioUrl) {
         try {
           await playAudioUrl(dictState.audioUrl);
           return;
@@ -8793,6 +9102,111 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
       }
       // 3. Fallback to strictly filtered natural human TTS (blacklists all creepy macOS novelty voices)
       speakWithSafeTTS(clean);
+    }
+
+    const phoneticLookupCache = new Map();
+
+    async function fetchSingleEnglishWordIpa(word) {
+      const key = String(word || '').toLowerCase().trim();
+      if (!key) return '';
+      if (phoneticLookupCache.has(key)) return phoneticLookupCache.get(key);
+      let ipa = '';
+      try {
+        const dictData = await fetchJsonWithTimeout(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(key)}`, 4500);
+        if (Array.isArray(dictData)) {
+          for (const ent of dictData) {
+            if (!ipa && ent.phonetic) ipa = ent.phonetic;
+            if (Array.isArray(ent.phonetics)) {
+              for (const ph of ent.phonetics) {
+                if (!ipa && ph && ph.text) ipa = ph.text;
+              }
+            }
+          }
+        }
+        if (!ipa) {
+          const wiktData = await fetchJsonWithTimeout(
+            `https://en.wiktionary.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&format=json&origin=*&titles=${encodeURIComponent(key)}`,
+            4500
+          );
+          if (wiktData) ipa = extractIpaFromWiktionary(wiktData);
+        }
+      } catch (e) {}
+      ipa = String(ipa || '').trim();
+      phoneticLookupCache.set(key, ipa);
+      return ipa;
+    }
+
+    async function resolveTermPronunciationNotation(rawTerm) {
+      const term = String(rawTerm || '').replace(/\s+/g, ' ').trim();
+      if (!term) return '';
+      const hasZh = isCJK(term);
+      const enWords = (term.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g) || []).slice(0, 8);
+      const parts = [];
+
+      if (hasZh) {
+        try {
+          if (window.pinyinPro && typeof window.pinyinPro.pinyin === 'function') {
+            const zhOnly = term.replace(/[^\u4e00-\u9fff]+/g, ' ').trim();
+            const py = window.pinyinPro.pinyin(zhOnly || term, { toneType: 'symbol', nonZh: 'consecutive' }).replace(/\s+/g, ' ').trim();
+            if (py) parts.push(py);
+          }
+        } catch (e) {}
+      }
+
+      if (enWords.length === 1 && !hasZh) {
+        const ipa = await fetchSingleEnglishWordIpa(enWords[0]);
+        if (ipa) parts.push(ipa);
+      } else if (enWords.length > 0) {
+        const ipas = await Promise.all(enWords.map(w => fetchSingleEnglishWordIpa(w)));
+        const validCount = ipas.filter(Boolean).length;
+        if (validCount > 0) {
+          const joined = ipas
+            .map((p, idx) => (p ? p.replace(/^[/[]|[/\]]$/g, '') : enWords[idx]))
+            .join(' ');
+          parts.push(`/${joined}/`);
+        }
+      }
+
+      return parts.join(' | ');
+    }
+
+    async function handlePronounceAndSync(rawTerm) {
+      const cleanTerm = String(rawTerm || '').replace(/\s+/g, ' ').trim();
+      if (!cleanTerm) return;
+      // 1. Speak immediately without waiting for network
+      speakText(cleanTerm, { useDictAudio: false });
+
+      // 2. Resolve pinyin / IPA and push to Google Drive "需要会读的中英文"
+      const notation = await resolveTermPronunciationNotation(cleanTerm);
+      const entry = {
+        term: cleanTerm,
+        phonetic: notation,
+        bookTitle: state.currentBookTitle || '',
+        dateStr: new Date().toISOString().slice(0, 10),
+        createdAt: Date.now()
+      };
+      const queue = (await kvStore.getItem(PRONOUNCE_QUEUE_KEY)) || [];
+      const nextQueue = Array.isArray(queue) ? queue : [];
+      const existIdx = nextQueue.findIndex(q => (q.term || '').toLowerCase() === cleanTerm.toLowerCase());
+      if (existIdx !== -1) {
+        nextQueue[existIdx] = entry;
+      } else {
+        nextQueue.push(entry);
+      }
+      await kvStore.setItem(PRONOUNCE_QUEUE_KEY, nextQueue);
+      await flushPronounceDriveQueue({ notify: true, latestItem: entry });
+    }
+
+    const speakSelectionBtn = document.getElementById('speakSelectionBtn');
+    if (speakSelectionBtn) {
+      speakSelectionBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!selectedTextCache) return;
+        const chosen = selectedTextCache;
+        speakSelectionBtn.textContent = '🔊 发音中';
+        setTimeout(() => copyBar.classList.remove('visible'), 500);
+        handlePronounceAndSync(chosen);
+      });
     }
 
     async function lookupDictionaryAndAllusion(rawTerm) {
@@ -9212,17 +9626,26 @@ The third pillar of efficient reading is chunking. Instead of fixating on one wo
           renderReader();
         }
 
+        // Restore cached Google Drive token for pronunciation Drive sync even if GitHub sync is primary
+        const cachedGdriveToken = await kvStore.getItem('gdrive_token');
+        const cachedGdriveExp = await kvStore.getItem('gdrive_token_exp');
+        const cachedGdriveScopeVer = await kvStore.getItem('gdrive_scope_ver');
+        if (cachedGdriveToken && cachedGdriveExp && Date.now() < cachedGdriveExp) {
+          gdriveState.accessToken = cachedGdriveToken;
+          gdriveState.hasFullDriveScope = cachedGdriveScopeVer === GDRIVE_SCOPE_VER;
+          if (gdriveState.hasFullDriveScope) {
+            flushPronounceDriveQueue({ notify: false });
+          }
+        }
+
         // Auto-pull from GitHub Gist if configured (permanent, no 401 expiry!)
         if (ghState.token) {
           setGhSyncStatus('已自动连接 GitHub，正在后台同步最新进度...');
           ghPull(false);
         } else {
           // Restore cached Google Drive token or silently refresh if authorized before
-          const cachedToken = await kvStore.getItem('gdrive_token');
-          const cachedExp = await kvStore.getItem('gdrive_token_exp');
           const authedBefore = await kvStore.getItem('gdrive_authed_before');
-          if (cachedToken && cachedExp && Date.now() < cachedExp) {
-            gdriveState.accessToken = cachedToken;
+          if (gdriveState.accessToken) {
             setSyncStatus('已自动恢复 Google Drive 连接');
             gdrivePull(false);
           } else if (gdriveState.clientId && authedBefore && location.protocol !== 'file:') {
